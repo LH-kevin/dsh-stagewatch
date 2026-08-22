@@ -35,11 +35,12 @@ const externals = [
 ]
 
 const result = await build({
-  entryPoints: [join(root, 'src', 'client.ts')],
+  entryPoints: [join(root, 'src', 'client.tsx')],
   bundle: true,
   format: 'cjs',
   platform: 'browser',
   target: 'es2020',
+  jsx: 'automatic',
   external: externals,
   write: false,
   define: { 'process.env.NODE_ENV': '"production"' },

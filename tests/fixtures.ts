@@ -11,6 +11,15 @@ import {
   type WatchEventType,
 } from '../src/model'
 import type { Clock } from '../src/clock'
+import { Session } from '@deepseek-ai/dsh-session'
+
+let sessionCounter = 0
+
+/** A detached real Session (no store) with a unique id. */
+export function makeSession(): Session {
+  sessionCounter += 1
+  return Session.create(`test-session-${sessionCounter}` as never)
+}
 
 export const prTarget: WatchTarget = {
   kind: 'github_pull_request',

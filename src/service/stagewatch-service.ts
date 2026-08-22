@@ -1,0 +1,253 @@
+import { Context } from '@deepseek-ai/cordis'
+import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import type { StageWatchStore } from '../storage/stagewatch-store'
+import {
+  StageWatchConflictError,
+  StageWatchNotFoundError,
+  StageWatchSchemaVersionError,
+  StageWatchStorageError,
+  StageWatchValidationError,
+} from '../errors'
+import { suggestionId, type SessionId, type WatchTaskId } from '../model/ids'
+import { sessionId, watchTaskId } from '../model/ids'
+import type { Clock } from '../clock'
+import { systemClock } from '../clock'
+import type { IdGenerator } from '../model/ids'
+import { defaultIdGenerator } from '../model/ids'
+import {
+  createWatchTaskRequestSchema,
+  listWatchSuggestionsRequestSchema,
+  listWatchTasksRequestSchema,
+  parseRpcRequest,
+  rpcErr,
+  rpcOk,
+  toSuggestionView,
+  toTaskView,
+  watchTaskIdRequestSchema,
+  type RpcResult,
+  type WatchSuggestionView,
+  type WatchTaskView,
+} from '../remote/contract'
+import { taskInputFromSuggestion } from './task-from-suggestion'
+
+/**
+ * StageWatchService — the server-authoritative management face.
+ *
+ * Trust boundary (P2.3):
+ *   - `createWatchTask` accepts ONLY a suggestionId; every other WatchTask
+ *     field (target, conditions, session/turn origin, interval, enabled,
+ *     timestamps, ids) is derived from the persisted suggestion + server
+ *     runtime. A tampered client cannot forge a task.
+ *   - RPC results carry a closed StagewatchRpcCode set; raw storage
+ *     exceptions never reach the client (mapped to `storage-failure`).
+ *
+ * Idempotency: one suggestion ⇒ at most one task. Creation is serialized
+ * per suggestionId (in-process queue), and a persistence-level duplicate is
+ * reconciled by returning the existing task — so sequential retries, RPC
+ * retries, page refreshes, and concurrent calls all yield the same task.
+ */
+export class StageWatchService extends TypertRemoteService {
+  private readonly creationQueues = new Map<string, Promise<WatchTaskView>>()
+  private readonly deps: { clock: Clock; idGen: IdGenerator }
+
+  constructor(
+    ctx: Context,
+    readonly store: StageWatchStore,
+    deps?: { clock?: Clock; idGen?: IdGenerator },
+  ) {
+    super(ctx, 'stagewatch')
+    this.deps = { clock: deps?.clock ?? systemClock, idGen: deps?.idGen ?? defaultIdGenerator }
+  }
+
+  // ── suggestions ───────────────────────────────────────────────────────────
+
+  /** Suggestions for exactly one (session, turn) — the UI query contract. */
+  @Remote('listWatchSuggestions')
+  listWatchSuggestions(request: unknown): Promise<RpcResult<WatchSuggestionView[]>> {
+    return this.run(async () => {
+      const parsed = parseRpcRequest(listWatchSuggestionsRequestSchema, request)
+      const suggestions = this.store.suggestions
+        .list()
+        .filter(
+          (s) =>
+            s.originatingSessionId === parsed.sessionId &&
+            s.originatingTurnId === parsed.turn,
+        )
+        .map(toSuggestionView)
+      return rpcOk(suggestions)
+    })
+  }
+
+  // ── tasks ─────────────────────────────────────────────────────────────────
+
+  @Remote('getWatchTask')
+  getWatchTask(request: unknown): Promise<RpcResult<WatchTaskView>> {
+    return this.run(async () => {
+      const parsed = parseRpcRequest(watchTaskIdRequestSchema, request)
+      const task = this.store.tasks.get(watchTaskId(parsed.taskId))
+      if (task === undefined) {
+        return rpcErr('task-not-found', `watch task not found: ${parsed.taskId}`)
+      }
+      return rpcOk(toTaskView(task))
+    })
+  }
+
+  @Remote('listWatchTasks')
+  listWatchTasks(request: unknown): Promise<RpcResult<WatchTaskView[]>> {
+    return this.run(async () => {
+      const parsed = parseRpcRequest(listWatchTasksRequestSchema, request)
+      const tasks = this.store.tasks.list()
+      const filtered =
+        parsed.sessionId === undefined
+          ? tasks
+          : tasks.filter((t) => t.originatingSessionId === parsed.sessionId)
+      return rpcOk(filtered.map(toTaskView))
+    })
+  }
+
+  /**
+   * Create exactly one WatchTask from a persisted WatchSuggestion.
+   * Server-authoritative + idempotent (see class docs).
+   */
+  @Remote('createWatchTask')
+  createWatchTask(request: unknown): Promise<RpcResult<WatchTaskView>> {
+    return this.run(async () => {
+      const parsed = parseRpcRequest(createWatchTaskRequestSchema, request)
+      const suggestionIdValue = suggestionId(parsed.suggestionId)
+      const suggestion = this.store.suggestions.get(suggestionIdValue)
+      if (suggestion === undefined) {
+        return rpcErr('suggestion-not-found', `suggestion not found: ${parsed.suggestionId}`)
+      }
+      const queue = this.enqueueCreate(suggestionIdValue)
+      const taskView = await queue
+      return rpcOk(taskView)
+    })
+  }
+
+  @Remote('enableWatchTask')
+  enableWatchTask(request: unknown): Promise<RpcResult<WatchTaskView>> {
+    return this.run(async () => {
+      const parsed = parseRpcRequest(watchTaskIdRequestSchema, request)
+      try {
+        const task = await this.store.tasks.enable(watchTaskId(parsed.taskId))
+        return rpcOk(toTaskView(task))
+      } catch (error) {
+        return this.mapMutationError(error, 'task-not-found')
+      }
+    })
+  }
+
+  @Remote('disableWatchTask')
+  disableWatchTask(request: unknown): Promise<RpcResult<WatchTaskView>> {
+    return this.run(async () => {
+      const parsed = parseRpcRequest(watchTaskIdRequestSchema, request)
+      try {
+        const task = await this.store.tasks.disable(watchTaskId(parsed.taskId))
+        return rpcOk(toTaskView(task))
+      } catch (error) {
+        return this.mapMutationError(error, 'task-not-found')
+      }
+    })
+  }
+
+  @Remote('deleteWatchTask')
+  deleteWatchTask(request: unknown): Promise<RpcResult<{ deleted: boolean }>> {
+    return this.run(async () => {
+      const parsed = parseRpcRequest(watchTaskIdRequestSchema, request)
+      try {
+        const deleted = await this.store.tasks.delete(watchTaskId(parsed.taskId))
+        return rpcOk({ deleted })
+      } catch (error) {
+        return this.mapMutationError(error, 'task-not-found')
+      }
+    })
+  }
+
+  // ── internals ──────────────────────────────────────────────────────────────
+
+  /** Serialize creation per suggestionId so concurrent calls yield one task. */
+  private enqueueCreate(suggestionIdValue: ReturnType<typeof suggestionId>): Promise<WatchTaskView> {
+    const existing = this.creationQueues.get(suggestionIdValue)
+    if (existing !== undefined) return existing
+    const task = this.createTaskOnce(suggestionIdValue).finally(() => {
+      this.creationQueues.delete(suggestionIdValue)
+    })
+    this.creationQueues.set(suggestionIdValue, task)
+    return task
+  }
+
+  private async createTaskOnce(
+    suggestionIdValue: ReturnType<typeof suggestionId>,
+  ): Promise<WatchTaskView> {
+    const suggestion = this.store.suggestions.get(suggestionIdValue)
+    if (suggestion === undefined) {
+      throw rpcErr('suggestion-not-found', `suggestion not found: ${suggestionIdValue}`)
+    }
+    const existing = this.store.tasks.findBySuggestionId(suggestionIdValue)
+    if (existing !== undefined) return toTaskView(existing)
+    try {
+      const task = await this.store.tasks.create(taskInputFromSuggestion(suggestion))
+      return toTaskView(task)
+    } catch (error) {
+      // Race loser: the persistence-level one-task-per-suggestion guard fired.
+      if (error instanceof StageWatchConflictError) {
+        const winner = this.store.tasks.findBySuggestionId(suggestionIdValue)
+        if (winner !== undefined) return toTaskView(winner)
+      }
+      throw error
+    }
+  }
+
+  private mapMutationError(error: unknown, notFoundCode: 'task-not-found'): never {
+    if (error instanceof StageWatchNotFoundError) throw rpcErr(notFoundCode, error.message)
+    throw error
+  }
+
+  /** Translate every non-RpcResult failure into the closed RPC error set. */
+  private async run<T>(body: () => Promise<RpcResult<T>>): Promise<RpcResult<T>> {
+    try {
+      return await body()
+    } catch (error) {
+      if (isRpcResult(error)) return error as RpcResult<T>
+      return rpcErr('storage-failure', this.safeMessage(error))
+    }
+  }
+
+  private safeMessage(error: unknown): string {
+    if (
+      error instanceof StageWatchValidationError ||
+      error instanceof StageWatchSchemaVersionError ||
+      error instanceof StageWatchStorageError ||
+      error instanceof StageWatchConflictError ||
+      error instanceof StageWatchNotFoundError
+    ) {
+      return `stagewatch operation failed: ${error.message}`
+    }
+    return 'stagewatch operation failed'
+  }
+}
+
+function isRpcResult(value: unknown): value is RpcResult<unknown> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'ok' in value &&
+    typeof (value as { ok?: unknown }).ok === 'boolean'
+  )
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** StageWatch management face (TypertRemoteService; endpoints claimed via @Remote). */
+    stagewatch: StageWatchService
+  }
+}
+
+/** Bind service + session identity helpers used by RPC tests and the plugin. */
+export function watchSessionId(value: string): SessionId {
+  return sessionId(value)
+}
+
+export function watchTaskIdFromString(value: string): WatchTaskId {
+  return watchTaskId(value)
+}

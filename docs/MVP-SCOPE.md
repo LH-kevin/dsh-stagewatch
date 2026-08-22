@@ -13,8 +13,8 @@ ARCHITECTURE VERDICT: READY_FOR_MVP
 | 子阶段 | 状态 | 说明 |
 |---|---|---|
 | P2.1 Project skeleton + docs | ✅ DONE (commit f6eb1bf) | package/plugin entry/bundle config/Phase 1 report/MVP scope/test harness |
-| P2.2 Domain model + persistence | ✅ DONE | 见 `docs/PERSISTENCE-CONTRACT.md` |
-| P2.3 Suggestion + RPC + UI button | ⏳ pending | 待授权 |
+| P2.2 Domain model + persistence | ✅ DONE (commit 111cb89) | 见 `docs/PERSISTENCE-CONTRACT.md` |
+| P2.3 Suggestion + RPC + UI Button | ✅ DONE | 见 `docs/CONSENT-FLOW.md` |
 | P2.4 GitHub provider + snapshot | ⏳ pending | 待授权 |
 | P2.5 Scheduler + semantic diff | ⏳ pending | 待授权 |
 | P2.6 Notification UI | ⏳ pending | 待授权 |

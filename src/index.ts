@@ -4,25 +4,43 @@ export * from './model/index.js'
 export * from './storage/index.js'
 export * from './errors.js'
 export * from './clock.js'
+export * from './remote/contract.js'
+export * from './remote/typert-host.js'
+export * from './tools/stagewatch-suggest.js'
+export * from './service/stagewatch-service.js'
+export * from './service/task-from-suggestion.js'
+
+import { systemClock } from './clock.js'
+import { defaultIdGenerator } from './model/ids.js'
+import { openStageWatchStore } from './storage/stagewatch-store.js'
+import { StageWatchService } from './service/stagewatch-service.js'
+import { installStagewatchSuggestTool } from './tools/stagewatch-suggest.js'
 
 /**
  * dsh-stagewatch — host plugin entry.
  *
- * P2.2: the package API surface (models + storage-domain persistence) is
- * exported above; the plugin body still does no wiring. P2.3 adds the
- * StageWatchService (opens the domain through `ctx.storageDomain`, provides
- * `ctx.stagewatch`) and the Typert remotes.
+ * P2.3 wiring:
+ *   1. opens the `stagewatch` storage-domain sidecar (requires the harness
+ *      storage-domain stack; non-web profiles must insert the storage rows),
+ *   2. provides `ctx.stagewatch` (StageWatchService — server-authoritative
+ *      RPC; Typert descriptors ship via `exports["./typert"]` and are
+ *      registered by dsh-typert-loader, the gateway claims the endpoints via
+ *      the service's @Remote markers),
+ *   3. installs the `stagewatch_suggest` tool on every later-created agent.
  *
- * Planned contributions (per docs/PHASE1-ARCHITECTURE-REPORT.md):
- *   P2.3  StageWatchService + stagewatch_suggest tool + Typert remotes
- *   P2.4  GitHubWatchProvider (READ-ONLY REST; token via ctx.credentials)
- *   P2.5  WatchScheduler (ctx.interval + persistent tasks + startup re-arm)
- *        + MeaningfulChangeDetector (deterministic snapshot diff)
- *   P2.6  persistent notifications (badge/list/acknowledge via UI polling)
+ * No scheduler, no GitHub access, no notification generation (P2.4+).
  */
 export const name = 'dsh-stagewatch'
 
-export function apply(ctx: Context): void {
-  void ctx
-  // P2.3+: open the `stagewatch` storage domain and provide `ctx.stagewatch`.
+export const inject = ['storageDomain']
+
+export async function apply(ctx: Context): Promise<void> {
+  const store = await openStageWatchStore(ctx.storageDomain)
+  ctx.effect(() => () => {
+    void store.close()
+  }, 'stagewatch.store')
+  const deps = { clock: systemClock, idGen: defaultIdGenerator }
+  const service = new StageWatchService(ctx, store, deps)
+  void service
+  ctx.effect(() => installStagewatchSuggestTool(ctx, store), 'stagewatch.tools')
 }
