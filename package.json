@@ -2,6 +2,14 @@
   "name": "dsh-stagewatch",
   "description": "DSH StageWatch — GitHub 阶段监控插件（watch suggestion → explicit consent → persistent WatchTask → read-only polling → meaningful change → persistent notification）",
   "version": "0.1.0-mvp.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LH-kevin/dsh-stagewatch.git"
+  },
+  "homepage": "https://github.com/LH-kevin/dsh-stagewatch#readme",
+  "bugs": {
+    "url": "https://github.com/LH-kevin/dsh-stagewatch/issues"
+  },
   "publishConfig": {
     "access": "public"
   },

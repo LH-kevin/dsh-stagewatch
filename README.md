@@ -105,7 +105,7 @@ DSH StageWatch 把这个闭环带进 Harness Web UI：
 1. 获取源码并安装依赖：
 
    ```bash
-   git clone <repo-url> dsh-stagewatch
+   git clone https://github.com/LH-kevin/dsh-stagewatch.git dsh-stagewatch
    cd dsh-stagewatch
    npm ci
    npm run build
@@ -231,6 +231,11 @@ npm pack --dry-run      # 预演发布内容（prepack 会自动重新构建 lib
 - `docs/CONSENT-FLOW.md`、`docs/GITHUB-PROVIDER-CONTRACT.md`、`docs/WATCH-EXECUTION-CONTRACT.md`、
   `docs/NOTIFICATION-CONTRACT.md`、`docs/PERSISTENCE-CONTRACT.md` — 行为契约
 - `docs/PHASE1-ARCHITECTURE-REPORT.md`、`docs/PHASE2-ACCEPTANCE.md` — 架构与验收记录
+
+## 反馈与贡献
+
+- 问题与建议：<https://github.com/LH-kevin/dsh-stagewatch/issues>
+- 贡献指南：[CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## License
 
