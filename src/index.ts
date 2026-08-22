@@ -9,6 +9,7 @@ export * from './remote/typert-host.js'
 export * from './tools/stagewatch-suggest.js'
 export * from './service/stagewatch-service.js'
 export * from './service/task-from-suggestion.js'
+export * from './github/index.js'
 
 import { systemClock } from './clock.js'
 import { defaultIdGenerator } from './model/ids.js'
