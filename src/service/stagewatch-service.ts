@@ -1,19 +1,19 @@
 import { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
-import type { StageWatchStore } from '../storage/stagewatch-store'
+import type { StageWatchStore } from '../storage/stagewatch-store.js'
 import {
   StageWatchConflictError,
   StageWatchNotFoundError,
   StageWatchSchemaVersionError,
   StageWatchStorageError,
   StageWatchValidationError,
-} from '../errors'
-import { suggestionId, type SessionId, type WatchTaskId } from '../model/ids'
-import { sessionId, watchTaskId } from '../model/ids'
-import type { Clock } from '../clock'
-import { systemClock } from '../clock'
-import type { IdGenerator } from '../model/ids'
-import { defaultIdGenerator } from '../model/ids'
+} from '../errors.js'
+import { suggestionId, type SessionId, type WatchTaskId } from '../model/ids.js'
+import { sessionId, watchTaskId } from '../model/ids.js'
+import type { Clock } from '../clock.js'
+import { systemClock } from '../clock.js'
+import type { IdGenerator } from '../model/ids.js'
+import { defaultIdGenerator } from '../model/ids.js'
 import {
   createWatchTaskRequestSchema,
   getUnreadNotificationCountRequestSchema,
@@ -32,10 +32,10 @@ import {
   type WatchNotificationView,
   type WatchSuggestionView,
   type WatchTaskView,
-} from '../remote/contract'
-import { notificationId } from '../model/ids'
-import { taskInputFromSuggestion } from './task-from-suggestion'
-import type { WatchTask } from '../model/task'
+} from '../remote/contract.js'
+import { notificationId } from '../model/ids.js'
+import { taskInputFromSuggestion } from './task-from-suggestion.js'
+import type { WatchTask } from '../model/task.js'
 
 /**
  * Scheduler integration port (P2.5). The service persists the durable fact and

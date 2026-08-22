@@ -1,9 +1,9 @@
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
-import { watchSuggestionSchema, type WatchSuggestionRecord } from '../model/suggestion'
-import { watchTaskSchema, type WatchTaskRecord } from '../model/task'
-import { watchEventSchema, type WatchEventRecord } from '../model/event'
-import { stageWatchNotificationSchema, type StageWatchNotificationRecord } from '../model/notification'
-import type { NotificationId, SuggestionId, WatchEventId, WatchTaskId } from '../model/ids'
+import { watchSuggestionSchema, type WatchSuggestionRecord } from '../model/suggestion.js'
+import { watchTaskSchema, type WatchTaskRecord } from '../model/task.js'
+import { watchEventSchema, type WatchEventRecord } from '../model/event.js'
+import { stageWatchNotificationSchema, type StageWatchNotificationRecord } from '../model/notification.js'
+import type { NotificationId, SuggestionId, WatchEventId, WatchTaskId } from '../model/ids.js'
 
 /**
  * StageWatch sidecar domain (Constraint A — no custom session events).

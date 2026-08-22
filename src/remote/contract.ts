@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { watchTargetSchema, type WatchTarget } from '../model/target'
-import { watchConditionSchema, type WatchCondition } from '../model/condition'
-import { watchSnapshotSchema, type WatchSnapshot } from '../model/snapshot'
+import { watchTargetSchema, type WatchTarget } from '../model/target.js'
+import { watchConditionSchema, type WatchCondition } from '../model/condition.js'
+import { watchSnapshotSchema, type WatchSnapshot } from '../model/snapshot.js'
 
 /**
  * StageWatch Remote wire contract (frozen P2.3). Requests and views are

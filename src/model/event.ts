@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { isoDateTimeSchema } from './validation-shared'
-import { watchEventId, watchTaskId, type WatchEventId, type WatchTaskId } from './ids'
-import { watchSnapshotSchema, type WatchSnapshot } from './snapshot'
+import { isoDateTimeSchema } from './validation-shared.js'
+import { watchEventId, watchTaskId, type WatchEventId, type WatchTaskId } from './ids.js'
+import { watchSnapshotSchema, type WatchSnapshot } from './snapshot.js'
 
 /**
  * WatchEvent (frozen P2.2) — one meaningful change, recorded once.

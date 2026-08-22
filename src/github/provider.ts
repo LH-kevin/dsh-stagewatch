@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import type { WatchTarget } from '../model/target'
-import type { WatchSnapshot } from '../model/snapshot'
-import { watchSnapshotSchema } from '../model/snapshot'
-import type { GitHubHttpClient } from './http'
-import type { GitHubCredentialProvider } from './credential'
+import type { WatchTarget } from '../model/target.js'
+import type { WatchSnapshot } from '../model/snapshot.js'
+import { watchSnapshotSchema } from '../model/snapshot.js'
+import type { GitHubHttpClient } from './http.js'
+import type { GitHubCredentialProvider } from './credential.js'
 import {
   aggregateCheckState,
   aggregateReviewState,
@@ -12,7 +12,7 @@ import {
   normalizeLinkedPullRequests,
   normalizeTimestamp,
   selectRelevantComment,
-} from './normalize'
+} from './normalize.js'
 import {
   checkRunDtoSchema,
   checkRunsPageDtoSchema,
@@ -26,8 +26,8 @@ import {
   type CommentDto,
   type ReviewDto,
   type TimelineEventDto,
-} from './dto'
-import { GitHubInvalidPayloadError, GitHubTargetKindMismatchError } from './errors'
+} from './dto.js'
+import { GitHubInvalidPayloadError, GitHubTargetKindMismatchError } from './errors.js'
 
 /**
  * GitHubWatchProvider — pure remote-read + normalization component (P2.4).

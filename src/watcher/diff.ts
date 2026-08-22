@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import type { WatchSnapshot } from '../model/snapshot'
-import type { WatchEventType } from '../model/event'
+import type { WatchSnapshot } from '../model/snapshot.js'
+import type { WatchEventType } from '../model/event.js'
 
 /**
  * MeaningfulChangeDetector (frozen P2.5) — pure, deterministic semantic diff.

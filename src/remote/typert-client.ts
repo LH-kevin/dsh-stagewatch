@@ -3,7 +3,7 @@ import type {
   TypertRemoteContribution,
   TypertRemoteNamespaceMap,
 } from '@deepseek-ai/dsh-typert-protocol'
-import { STAGEWATCH_INVOCATIONS } from './typert-host'
+import { STAGEWATCH_INVOCATIONS } from './typert-host.js'
 import type {
   CreateWatchTaskRequest,
   DeleteWatchTaskResult,
@@ -20,7 +20,7 @@ import type {
   WatchTaskListResult,
   WatchTaskResult,
   WatchSuggestionView,
-} from './contract'
+} from './contract.js'
 
 /**
  * Client Remote contribution + type surface for `ctx.remote.stagewatch`.

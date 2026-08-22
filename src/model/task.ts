@@ -2,11 +2,11 @@ import { z } from 'zod'
 import {
   MIN_WATCH_INTERVAL_MINUTES,
   isoDateTimeSchema,
-} from './validation-shared'
-import { sessionId, suggestionId, turnId, watchTaskId, type SessionId, type SuggestionId, type TurnId, type WatchTaskId } from './ids'
-import { watchConditionSchema, type WatchCondition } from './condition'
-import { watchTargetSchema, type WatchTarget } from './target'
-import { watchSnapshotSchema, type WatchSnapshot } from './snapshot'
+} from './validation-shared.js'
+import { sessionId, suggestionId, turnId, watchTaskId, type SessionId, type SuggestionId, type TurnId, type WatchTaskId } from './ids.js'
+import { watchConditionSchema, type WatchCondition } from './condition.js'
+import { watchTargetSchema, type WatchTarget } from './target.js'
+import { watchSnapshotSchema, type WatchSnapshot } from './snapshot.js'
 
 /**
  * WatchTask (frozen P2.2). Created only through explicit user consent (RPC),

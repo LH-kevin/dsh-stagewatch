@@ -9,7 +9,7 @@ import {
   GitHubRateLimitError,
   GitHubServerError,
   GitHubTimeoutError,
-} from './errors'
+} from './errors.js'
 
 /**
  * Read-only GitHub REST client (frozen P2.4).

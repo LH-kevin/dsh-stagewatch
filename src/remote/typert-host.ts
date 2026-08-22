@@ -15,7 +15,7 @@ import {
   watchTaskIdRequestSchema,
   watchTaskListResultSchema,
   watchTaskResultSchema,
-} from './contract'
+} from './contract.js'
 
 /**
  * Hand-written Typert host artifact (`exports["./typert"]`).

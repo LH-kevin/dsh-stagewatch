@@ -1,5 +1,5 @@
-import type { WatchSuggestion } from '../model/suggestion'
-import type { WatchTaskInput } from '../model/task'
+import type { WatchSuggestion } from '../model/suggestion.js'
+import type { WatchTaskInput } from '../model/task.js'
 
 /**
  * Derive the server-authoritative WatchTaskInput from a persisted suggestion.

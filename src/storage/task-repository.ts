@@ -1,7 +1,7 @@
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
-import { parseWith, StageWatchConflictError, StageWatchNotFoundError } from '../errors'
-import { isoNow } from '../clock'
-import { watchTaskId, type SuggestionId, type WatchTaskId } from '../model/ids'
+import { parseWith, StageWatchConflictError, StageWatchNotFoundError } from '../errors.js'
+import { isoNow } from '../clock.js'
+import { watchTaskId, type SuggestionId, type WatchTaskId } from '../model/ids.js'
 import {
   toWatchTask,
   watchTaskSchema,
@@ -9,9 +9,9 @@ import {
   type WatchTaskInput,
   type WatchTaskPatch,
   type WatchTaskRecord,
-} from '../model/task'
-import type { RepositoryDeps } from './map-error'
-import { byCreatedAtAsc } from './shared'
+} from '../model/task.js'
+import type { RepositoryDeps } from './map-error.js'
+import { byCreatedAtAsc } from './shared.js'
 
 /**
  * WatchTaskRepository — durable task CRUD.

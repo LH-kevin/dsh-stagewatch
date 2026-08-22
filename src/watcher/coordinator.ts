@@ -1,13 +1,13 @@
-import type { WatchSnapshot } from '../model/snapshot'
-import type { WatchTaskId } from '../model/ids'
-import type { StageWatchStore } from '../storage/stagewatch-store'
-import type { Clock } from '../clock'
-import { isoNow } from '../clock'
-import type { IdGenerator } from '../model/ids'
-import { StageWatchConflictError } from '../errors'
-import type { GitHubWatchProvider } from '../github/provider'
-import { diff, changeFingerprint } from './diff'
-import { materializeNotification } from '../notification/projector'
+import type { WatchSnapshot } from '../model/snapshot.js'
+import type { WatchTaskId } from '../model/ids.js'
+import type { StageWatchStore } from '../storage/stagewatch-store.js'
+import type { Clock } from '../clock.js'
+import { isoNow } from '../clock.js'
+import type { IdGenerator } from '../model/ids.js'
+import { StageWatchConflictError } from '../errors.js'
+import type { GitHubWatchProvider } from '../github/provider.js'
+import { diff, changeFingerprint } from './diff.js'
+import { materializeNotification } from '../notification/projector.js'
 
 /**
  * WatchCheckRunner — one guarded watch check (frozen P2.5).

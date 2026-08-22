@@ -372,4 +372,105 @@ describe('real Harness runtime smoke', () => {
       await ctx.fiber.dispose()
     }
   })
+
+  it('final smoke: plugin host + suggest + RPC + client bundle + re-arm + reconciliation + cleanup', async () => {
+    const root = await freshRoot()
+    // Pre-seed: one enabled task with a durable WatchEvent but NO notification
+    // (historical P2.5-era fact) so startup reconciliation must materialize it.
+    {
+      const seedCtx = new Context()
+      await seedCtx.plugin(Storage)
+      await seedCtx.plugin(storageJson, { root })
+      await seedCtx.plugin(storageDomain, { backend: 'json' })
+      const store = await openStageWatchStore(seedCtx.storageDomain)
+      const suggestion = await store.suggestions.create({
+        provider: 'github',
+        target: { kind: 'github_pull_request', repository: { owner: 'BerriAI', repo: 'litellm' }, number: 37677 },
+        reason: 'waiting for merge',
+        suggestedConditions: [{ category: 'waiting_for_merge' }],
+        suggestedIntervalMinutes: 60,
+        originatingSessionId: 'session-smoke' as never,
+        originatingTurnId: '3' as never,
+      })
+      const task = await store.tasks.create({
+        provider: 'github',
+        target: suggestion.target,
+        conditions: suggestion.suggestedConditions,
+        intervalMinutes: 60,
+        suggestionId: suggestion.id,
+        originatingSessionId: suggestion.originatingSessionId,
+        originatingTurnId: suggestion.originatingTurnId,
+      })
+      await store.tasks.update(task.id, {
+        lastSuccessfulSnapshot: prSnapshot({ state: 'closed', merged: true, draft: false }),
+      })
+      const change = diff(
+        prSnapshot({ state: 'open', merged: false, draft: false }),
+        prSnapshot({ state: 'closed', merged: true, draft: false }),
+      )[0]!
+      await store.events.append({
+        taskId: task.id,
+        type: change.type,
+        dedupeKey: `${task.id}:${change.type}:${changeFingerprint(change)}`,
+        previous: change.previous,
+        current: change.current,
+      })
+      await store.close()
+      await seedCtx.fiber.dispose()
+    }
+    // Full plugin boot (real @deepseek-ai/dsh 0.1.1-rc.2 composition).
+    const ctx = await composeHost(root)
+    try {
+      // Plugin host loads; service + scheduler provided.
+      expect(ctx.stagewatch).toBeDefined()
+      expect(ctx.stagewatchScheduler).toBeDefined()
+      // TYPERT host artifact registers in the REAL registry; RPC mounted.
+      await ctx.typert.register(TYPERT)
+      expect(ctx.typert.local.get('stagewatch/listNotifications')).toBeDefined()
+      expect(ctx.typert.local.get('stagewatch/acknowledgeNotification')).toBeDefined()
+      // stagewatch_suggest installs on agent/created through real wiring.
+      let registered: unknown
+      const fakeAgent = {
+        id: 'agent-final',
+        ctx: {
+          effect: (cb: () => unknown) => cb(),
+          tools: { register: (tool: unknown) => { registered = tool; return () => {} } },
+        },
+      }
+      ctx.emit('agent/created', { agent: fakeAgent as unknown as Agent })
+      expect((registered as { name?: string } | undefined)?.name).toBe('stagewatch_suggest')
+      // Startup re-arm: the enabled durable task is armed exactly once.
+      expect(ctx.stagewatchScheduler.armedCount).toBe(1)
+      // Startup reconciliation materialized exactly one notification.
+      const notifications = ctx.stagewatch.store.notifications.list()
+      expect(notifications).toHaveLength(1)
+      expect(notifications[0]?.summary).toBe('litellm PR #37677 已合并。')
+      // Gateway list/count/ack over the reconciled notification.
+      const listed = await ctx.typertGateway.invoke({
+        namespace: 'stagewatch',
+        method: 'listNotifications',
+        args: { request: { limit: 50 } },
+      })
+      expect(listed).toMatchObject({ ok: true, value: [{ id: notifications[0]?.id }] })
+      const count = await ctx.typertGateway.invoke({
+        namespace: 'stagewatch',
+        method: 'getUnreadNotificationCount',
+        args: { request: {} },
+      })
+      expect(count).toMatchObject({ ok: true, value: { count: 1 } })
+      const ack = await ctx.typertGateway.invoke({
+        namespace: 'stagewatch',
+        method: 'acknowledgeNotification',
+        args: { request: { notificationId: notifications[0]!.id } },
+      })
+      expect(ack).toMatchObject({ ok: true, value: { acknowledgedAt: expect.any(String) } })
+      // Context dispose cleanup: timers cancelled.
+      const scheduler = ctx.stagewatchScheduler
+      expect(scheduler.armedCount).toBe(1)
+      await ctx.fiber.dispose()
+      expect(scheduler.armedCount).toBe(0)
+    } finally {
+      await ctx.fiber.dispose().catch(() => {})
+    }
+  })
 })

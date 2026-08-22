@@ -1,16 +1,16 @@
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
-import { parseWith, StageWatchConflictError } from '../errors'
-import { isoNow } from '../clock'
-import { suggestionId, type SuggestionId } from '../model/ids'
+import { parseWith, StageWatchConflictError } from '../errors.js'
+import { isoNow } from '../clock.js'
+import { suggestionId, type SuggestionId } from '../model/ids.js'
 import {
   toWatchSuggestion,
   watchSuggestionSchema,
   type WatchSuggestion,
   type WatchSuggestionInput,
   type WatchSuggestionRecord,
-} from '../model/suggestion'
-import type { RepositoryDeps } from './map-error'
-import { byCreatedAtAsc } from './shared'
+} from '../model/suggestion.js'
+import type { RepositoryDeps } from './map-error.js'
+import { byCreatedAtAsc } from './shared.js'
 
 /**
  * SuggestionRepository — persists WatchSuggestion records only.

@@ -1,9 +1,9 @@
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
-import type { WatchSuggestionRecord } from '../model/suggestion'
-import type { WatchTaskRecord } from '../model/task'
-import type { WatchEventRecord } from '../model/event'
-import type { StageWatchNotificationRecord } from '../model/notification'
-import type { NotificationId, SuggestionId, WatchEventId, WatchTaskId } from '../model/ids'
+import type { WatchSuggestionRecord } from '../model/suggestion.js'
+import type { WatchTaskRecord } from '../model/task.js'
+import type { WatchEventRecord } from '../model/event.js'
+import type { StageWatchNotificationRecord } from '../model/notification.js'
+import type { NotificationId, SuggestionId, WatchEventId, WatchTaskId } from '../model/ids.js'
 
 /** Typed table handles of the opened StageWatch domain. */
 export interface StagewatchTables {

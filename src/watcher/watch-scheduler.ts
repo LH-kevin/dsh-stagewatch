@@ -1,6 +1,6 @@
-import type { Scheduler, Disposable } from './scheduler-port'
-import type { WatchTask } from '../model/task'
-import type { WatchTaskId } from '../model/ids'
+import type { Scheduler, Disposable } from './scheduler-port.js'
+import type { WatchTask } from '../model/task.js'
+import type { WatchTaskId } from '../model/ids.js'
 
 /**
  * WatchScheduler — per-task timer registry (frozen P2.5).

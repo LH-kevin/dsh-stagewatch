@@ -2,10 +2,10 @@ import { z } from 'zod'
 import {
   MIN_WATCH_INTERVAL_MINUTES,
   isoDateTimeSchema,
-} from './validation-shared'
-import { sessionId, suggestionId, turnId, type SessionId, type SuggestionId, type TurnId } from './ids'
-import { watchConditionSchema, type WatchCondition } from './condition'
-import { watchTargetSchema, type WatchTarget } from './target'
+} from './validation-shared.js'
+import { sessionId, suggestionId, turnId, type SessionId, type SuggestionId, type TurnId } from './ids.js'
+import { watchConditionSchema, type WatchCondition } from './condition.js'
+import { watchTargetSchema, type WatchTarget } from './target.js'
 
 /**
  * WatchSuggestion (frozen P2.2). A suggestion is ONLY a UI recommendation:

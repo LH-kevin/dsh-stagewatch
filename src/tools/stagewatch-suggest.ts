@@ -4,12 +4,12 @@ import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { JsonValue } from '@deepseek-ai/dsh-session'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { sessionId, turnId, type SessionId, type TurnId } from '../model/ids'
-import { MIN_WATCH_INTERVAL_MINUTES, DEFAULT_WATCH_INTERVAL_MINUTES } from '../model/validation-shared'
-import { WATCH_STATE_LABELS, watchConditionSchema, type WatchStateLabel } from '../model/condition'
-import { canonicalTargetKey, type WatchTarget } from '../model/target'
-import { StageWatchValidationError } from '../errors'
-import type { StageWatchStore } from '../storage/stagewatch-store'
+import { sessionId, turnId, type SessionId, type TurnId } from '../model/ids.js'
+import { MIN_WATCH_INTERVAL_MINUTES, DEFAULT_WATCH_INTERVAL_MINUTES } from '../model/validation-shared.js'
+import { WATCH_STATE_LABELS, watchConditionSchema, type WatchStateLabel } from '../model/condition.js'
+import { canonicalTargetKey, type WatchTarget } from '../model/target.js'
+import { StageWatchValidationError } from '../errors.js'
+import type { StageWatchStore } from '../storage/stagewatch-store.js'
 
 /**
  * stagewatch_suggest — the ONLY way an agent proposes monitoring.

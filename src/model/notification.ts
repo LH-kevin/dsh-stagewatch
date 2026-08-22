@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { isoDateTimeSchema } from './validation-shared'
-import { notificationId, sessionId, turnId, watchEventId, watchTaskId, type NotificationId, type SessionId, type TurnId, type WatchEventId, type WatchTaskId } from './ids'
+import { isoDateTimeSchema } from './validation-shared.js'
+import { notificationId, sessionId, turnId, watchEventId, watchTaskId, type NotificationId, type SessionId, type TurnId, type WatchEventId, type WatchTaskId } from './ids.js'
 
 /**
  * StageWatchNotification (frozen P2.2) — the durable notification record.

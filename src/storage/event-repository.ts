@@ -1,16 +1,16 @@
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
-import { parseWith, StageWatchConflictError } from '../errors'
-import { isoNow } from '../clock'
-import { watchEventId, type WatchEventId, type WatchTaskId } from '../model/ids'
+import { parseWith, StageWatchConflictError } from '../errors.js'
+import { isoNow } from '../clock.js'
+import { watchEventId, type WatchEventId, type WatchTaskId } from '../model/ids.js'
 import {
   toWatchEvent,
   watchEventSchema,
   type WatchEvent,
   type WatchEventInput,
   type WatchEventRecord,
-} from '../model/event'
-import type { RepositoryDeps } from './map-error'
-import { byCreatedAtAsc } from './shared'
+} from '../model/event.js'
+import type { RepositoryDeps } from './map-error.js'
+import { byCreatedAtAsc } from './shared.js'
 
 /**
  * WatchEventRepository — append-only event log with a stable dedupeKey.

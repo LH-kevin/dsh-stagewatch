@@ -1,8 +1,8 @@
 import { DomainError } from '@deepseek-ai/dsh-storage-domain'
 import { StorageError } from '@deepseek-ai/dsh-storage'
-import { StageWatchSchemaVersionError, StageWatchStorageError } from '../errors'
-import type { Clock } from '../clock'
-import type { IdGenerator } from '../model/ids'
+import { StageWatchSchemaVersionError, StageWatchStorageError } from '../errors.js'
+import type { Clock } from '../clock.js'
+import type { IdGenerator } from '../model/ids.js'
 
 /**
  * Translate harness storage failures (DomainError / StorageError) into the

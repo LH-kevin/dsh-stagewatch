@@ -1,6 +1,6 @@
-import { GitHubInvalidPayloadError } from './errors'
-import { sortedUnique, sortedUniqueLinkedPullRequests, type CommentMetadata, type LinkedPullRequest, type CheckState, type ReviewState } from '../model/snapshot'
-import type { CheckRunDto, CombinedStatusDto, CommentDto, ReviewDto, TimelineEventDto } from './dto'
+import { GitHubInvalidPayloadError } from './errors.js'
+import { sortedUnique, sortedUniqueLinkedPullRequests, type CommentMetadata, type LinkedPullRequest, type CheckState, type ReviewState } from '../model/snapshot.js'
+import type { CheckRunDto, CombinedStatusDto, CommentDto, ReviewDto, TimelineEventDto } from './dto.js'
 
 /**
  * Deterministic normalization rules (frozen P2.4). Every function is pure and

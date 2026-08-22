@@ -1,20 +1,20 @@
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
-import { parseWith, StageWatchConflictError, StageWatchNotFoundError } from '../errors'
-import { isoNow } from '../clock'
+import { parseWith, StageWatchConflictError, StageWatchNotFoundError } from '../errors.js'
+import { isoNow } from '../clock.js'
 import {
   notificationId,
   type NotificationId,
   type WatchEventId,
-} from '../model/ids'
+} from '../model/ids.js'
 import {
   stageWatchNotificationSchema,
   toStageWatchNotification,
   type StageWatchNotification,
   type StageWatchNotificationInput,
   type StageWatchNotificationRecord,
-} from '../model/notification'
-import type { RepositoryDeps } from './map-error'
-import { byCreatedAtAsc } from './shared'
+} from '../model/notification.js'
+import type { RepositoryDeps } from './map-error.js'
+import { byCreatedAtAsc } from './shared.js'
 
 /**
  * NotificationRepository — durable notification records. Surfacing (badge /

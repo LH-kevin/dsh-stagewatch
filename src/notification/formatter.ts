@@ -1,6 +1,6 @@
-import type { WatchTask } from '../model/task'
-import type { WatchEvent } from '../model/event'
-import type { SemanticChange } from '../watcher/diff'
+import type { WatchTask } from '../model/task.js'
+import type { WatchEvent } from '../model/event.js'
+import type { SemanticChange } from '../watcher/diff.js'
 
 /**
  * NotificationFormatter (frozen P2.6) — pure, deterministic, human-readable

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { githubRepositorySchema } from './target'
+import { githubRepositorySchema } from './target.js'
 
 /**
  * Normalized WatchSnapshot (frozen P2.2). Only meaningful-diff-relevant data

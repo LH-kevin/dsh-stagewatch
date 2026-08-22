@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
-import type { StageWatchStore } from '../storage/stagewatch-store'
-import type { WatchTask } from '../model/task'
-import type { WatchEvent } from '../model/event'
-import type { StageWatchNotification, StageWatchNotificationInput } from '../model/notification'
-import type { NotificationId } from '../model/ids'
-import type { SemanticChange } from '../watcher/diff'
-import { diff, changeFingerprint } from '../watcher/diff'
-import { formatNotification, NotificationProjectionError } from './formatter'
+import type { StageWatchStore } from '../storage/stagewatch-store.js'
+import type { WatchTask } from '../model/task.js'
+import type { WatchEvent } from '../model/event.js'
+import type { StageWatchNotification, StageWatchNotificationInput } from '../model/notification.js'
+import type { NotificationId } from '../model/ids.js'
+import type { SemanticChange } from '../watcher/diff.js'
+import { diff, changeFingerprint } from '../watcher/diff.js'
+import { formatNotification, NotificationProjectionError } from './formatter.js'
 
 /**
  * NotificationProjector (frozen P2.6).

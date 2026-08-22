@@ -1,13 +1,13 @@
 import type { Domain, DomainFacility } from '@deepseek-ai/dsh-storage-domain'
-import { systemClock, type Clock } from '../clock'
-import { defaultIdGenerator, type IdGenerator } from '../model/ids'
-import { stagewatchDomainSpec, type StagewatchDomain } from './domain-spec'
-import { mapStorageError } from './map-error'
-import { SuggestionRepository } from './suggestion-repository'
-import { WatchTaskRepository } from './task-repository'
-import { WatchEventRepository } from './event-repository'
-import { NotificationRepository } from './notification-repository'
-import type { StagewatchTables } from './shared'
+import { systemClock, type Clock } from '../clock.js'
+import { defaultIdGenerator, type IdGenerator } from '../model/ids.js'
+import { stagewatchDomainSpec, type StagewatchDomain } from './domain-spec.js'
+import { mapStorageError } from './map-error.js'
+import { SuggestionRepository } from './suggestion-repository.js'
+import { WatchTaskRepository } from './task-repository.js'
+import { WatchEventRepository } from './event-repository.js'
+import { NotificationRepository } from './notification-repository.js'
+import type { StagewatchTables } from './shared.js'
 
 export interface StageWatchStoreOptions {
   clock?: Clock
