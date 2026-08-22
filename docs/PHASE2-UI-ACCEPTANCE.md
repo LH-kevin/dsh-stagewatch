@@ -1,11 +1,11 @@
 # DSH StageWatch — Phase 2 Manual UI Acceptance (P2.7B)
 
 ```text
-Status: PENDING USER EXECUTION
+Status: CLOSED / PASS (manual acceptance completed in the real Harness Web UI)
 Harness baseline: @deepseek-ai/dsh 0.1.1-rc.2 (npx cache checkout used by this machine)
-Deferred checks under test:
-  P2.3-UI-RUNTIME-01 (real suggestion → turn binding → explicit click → durable task)
-  P2.6-UI-RUNTIME-01 (real notification bell → badge → list → explicit acknowledge)
+Deferred checks:
+  P2.3-UI-RUNTIME-01 = CLOSED / PASS
+  P2.6-UI-RUNTIME-01 = CLOSED / PASS
 ```
 
 > 本文件给出**可复制执行的 Windows PowerShell 人工验收步骤**。所有命令都基于当前机器上
@@ -15,6 +15,47 @@ Deferred checks under test:
 >
 > **隔离原则**：验收使用项目内的 `.acceptance\home` 作为独立 `DSH_HOME`
 > （已 gitignored）。绝不修改你的正式 `C:\Users\huan2\.dsh`、绝不触碰真实开发会话数据。
+
+---
+
+## 验收结果（已执行，2026-08-22）
+
+### P2.3-UI-RUNTIME-01 — CLOSED / PASS
+
+清理后的隔离基线：`suggestions = 0 / tasks = 0 / events = 0 / notifications = 0`。
+
+1. 上一条普通 assistant turn：无 StageWatch 按钮。
+2. Agent 真实调用 `stagewatch_suggest`（litellm PR #37677）。
+3. 按钮 `监控 litellm PR #37677` 只出现在产生 suggestion 的 assistant turn。
+4. 点击前 durable 状态：`suggestions = 1 / tasks = 0 / events = 0 / notifications = 0`。
+5. 用户显式点击监控按钮。
+6. UI 变为 `监控中 · litellm PR #37677`。
+7. Durable 状态恰为：`suggestions = 1 / tasks = 1 / enabled = true / snapshotState = open / events = 0 / notifications = 0`。
+8. 浏览器刷新保留 active UI 状态。
+9. 刷新后 durable task 数仍为 1。
+
+### P2.6-UI-RUNTIME-01 — CLOSED / PASS
+
+隔离 acceptance 状态重置后 seed 验收 fixture（1 suggestion、1 disabled task、1 state-change event、1 未读 notification，
+summary `litellm PR #37677 已合并。`，acknowledgedAt = null）。
+
+1. 真实会话中 Notification 控件渲染于 `conversation.session.header.actions`。
+2. 页头显示 `通知 · 1`。
+3. DevTools Console 无 `remote.stagewatch` / slot 崩溃。
+4. 打开面板：摘要与时间戳渲染，显式 `标记已读` 按钮渲染。
+5. 仅打开面板**不** acknowledge（页头仍 `通知 · 1`，acknowledgedAt 仍 null）。
+6. 显式点击 `标记已读`：页头 `通知 · 1` → `通知`。
+7. Durable acknowledgedAt = `2026-08-22T15:48:12.793Z`。
+8. 刷新保留已读状态（页头 `通知`、unread 不回归、acknowledgedAt 非空、task/event/notification 计数不重复）。
+
+### 真实浏览器缺陷与修复（P2.7 FIX LOOP）
+
+- 缺陷：`Error: cannot get property "remote.stagewatch" without inject`（两个 slot 条目渲染时崩溃）。
+- 根因：客户端插件 `inject` 未声明 `'remote.stagewatch'`（Cordis 服务解析要求消费 fiber 在 inject 中声明
+  `remote.<namespace>`；自挂载 + 同 fiber 声明会死锁，故 UI 注册移入声明依赖的嵌套 fiber）。
+- 修复：commit `88d87bb` `fix: inject stagewatch remote in client slots`。
+- 回归：`tests/client-injection.test.ts`（3 个测试，真实 cordis 契约复现+验证）。
+- 修复后独立审查：Reviewer ACCEPT（0 Blocker / 0 Major）、Verifier PASS。
 
 ---
 
