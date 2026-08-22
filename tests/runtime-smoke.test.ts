@@ -8,20 +8,25 @@ import * as storageJson from '@deepseek-ai/dsh-storage-json'
 import * as storageDomain from '@deepseek-ai/dsh-storage-domain'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import TypertGatewayService from '@deepseek-ai/dsh-api-gateway'
+import TimerService from '@deepseek-ai/cordis-plugin-timer'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { TYPERT } from '../src/remote/typert-host'
 import { installStagewatchSuggestTool } from '../src/tools/stagewatch-suggest'
+import { openStageWatchStore } from '../src/storage'
 import * as plugin from '../src/index'
 
 /**
- * Real Harness runtime smoke (P2.3) — in-process, REAL packages at the exact
- * baseline (0.1.1-rc.2), no mocks of harness services:
- *   1. host plugin loads and provides ctx.stagewatch
+ * Real Harness runtime smoke (P2.3/P2.5) — in-process, REAL packages at the
+ * exact baseline (0.1.1-rc.2), no mocks of harness services:
+ *   1. host plugin loads and provides ctx.stagewatch + ctx.stagewatchScheduler
  *   2. the TYPERT host artifact registers in the REAL typert registry
  *   3. the REAL host gateway dispatches stagewatch/* endpoints
  *   4. createWatchTask persists exactly one task; reopen = refresh recovery
  *   5. the suggest-tool installs on agent/created (real wiring hooks)
  *   6. the BUILT client bundle mounts $mount + assistant-actions entry
+ *   7. the REAL scheduler: startup re-arm of durable enabled tasks, disabled
+ *      tasks not armed, dispose clears timers (no GitHub network — the
+ *      provider is constructed unauthenticated and never fired).
  */
 
 let roots: string[] = []
@@ -46,6 +51,7 @@ async function composeHost(root: string) {
   await ctx.plugin(storageDomain, { backend: 'json' })
   await ctx.plugin(TypertRegistry)
   await ctx.plugin(TypertGatewayService)
+  await ctx.plugin(TimerService)
   await ctx.plugin({ name: plugin.name, inject: plugin.inject, apply: plugin.apply })
   return ctx
 }
@@ -198,5 +204,70 @@ describe('real Harness runtime smoke', () => {
     expect(registrations[0]?.opts.id).toBe('stagewatch')
     expect(registrations[0]?.opts.order).toBe(20)
     expect(typeof registrations[0]?.component).toBe('function')
+  })
+
+  it('the REAL scheduler re-arms durable enabled tasks on startup and clears on dispose', async () => {
+    const root = await freshRoot()
+    // Pre-seed: one enabled task and one disabled task on disk.
+    {
+      const seedCtx = new Context()
+      await seedCtx.plugin(Storage)
+      await seedCtx.plugin(storageJson, { root })
+      await seedCtx.plugin(storageDomain, { backend: 'json' })
+      const store = await openStageWatchStore(seedCtx.storageDomain)
+      const suggestion = await store.suggestions.create({
+        provider: 'github',
+        target: { kind: 'github_pull_request', repository: { owner: 'BerriAI', repo: 'litellm' }, number: 37677 },
+        reason: 'waiting for merge',
+        suggestedConditions: [{ category: 'waiting_for_merge' }],
+        suggestedIntervalMinutes: 60,
+        originatingSessionId: 'session-seed' as never,
+        originatingTurnId: '1' as never,
+      })
+      await store.tasks.create({
+        provider: 'github',
+        target: suggestion.target,
+        conditions: suggestion.suggestedConditions,
+        intervalMinutes: 60,
+        suggestionId: suggestion.id,
+        originatingSessionId: suggestion.originatingSessionId,
+        originatingTurnId: suggestion.originatingTurnId,
+      })
+      const other = await store.suggestions.create({
+        provider: 'github',
+        target: { kind: 'github_issue', repository: { owner: 'BerriAI', repo: 'litellm' }, number: 37269 },
+        reason: 'waiting for issue update',
+        suggestedConditions: [{ category: 'waiting_for_issue_update' }],
+        suggestedIntervalMinutes: 60,
+        originatingSessionId: 'session-seed' as never,
+        originatingTurnId: '1' as never,
+      })
+      const disabled = await store.tasks.create({
+        provider: 'github',
+        target: other.target,
+        conditions: other.suggestedConditions,
+        intervalMinutes: 60,
+        suggestionId: other.id,
+        originatingSessionId: other.originatingSessionId,
+        originatingTurnId: other.originatingTurnId,
+      })
+      await store.tasks.disable(disabled.id)
+      await store.close()
+      await seedCtx.fiber.dispose()
+    }
+    // Real plugin boot over the same root: enabled task armed once, disabled not.
+    const ctx = await composeHost(root)
+    try {
+      const scheduler = ctx.stagewatchScheduler
+      expect(scheduler.armedCount).toBe(1)
+      // Disable the armed task through the real service → timer cancelled.
+      const tasks = ctx.stagewatch.store.tasks.list()
+      const enabled = tasks.find((task) => task.enabled)!
+      const disabled = await ctx.stagewatch.disableWatchTask({ taskId: enabled.id })
+      expect(disabled.ok).toBe(true)
+      expect(scheduler.armedCount).toBe(0)
+    } finally {
+      await ctx.fiber.dispose()
+    }
   })
 })

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import TimerService from '@deepseek-ai/cordis-plugin-timer'
 import { createTestStorage, type TestStorageHandle } from './helpers/storage'
 import * as plugin from '../src/index'
 
@@ -15,6 +16,7 @@ describe('dsh-stagewatch host plugin', () => {
   it('mounts on a Cordis context with the storage-domain stack', async () => {
     const handle = await createTestStorage()
     openHandles.push(handle)
+    await handle.ctx.plugin(TimerService)
     const ctx = handle.ctx
     const fiber = await ctx.plugin({
       name: plugin.name,
@@ -22,8 +24,9 @@ describe('dsh-stagewatch host plugin', () => {
       apply: plugin.apply,
     })
     expect(typeof fiber.dispose).toBe('function')
-    // P2.3 wiring: the StageWatch service is provided on the context.
+    // P2.3+ wiring: the StageWatch service + scheduler seam are provided.
     expect(ctx.stagewatch).toBeDefined()
+    expect(ctx.stagewatchScheduler).toBeDefined()
     await fiber.dispose()
   })
 

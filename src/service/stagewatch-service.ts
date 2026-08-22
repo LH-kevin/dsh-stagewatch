@@ -29,6 +29,25 @@ import {
   type WatchTaskView,
 } from '../remote/contract'
 import { taskInputFromSuggestion } from './task-from-suggestion'
+import type { WatchTask } from '../model/task'
+
+/**
+ * Scheduler integration port (P2.5). The service persists the durable fact and
+ * then notifies the scheduler; the scheduler owns timers/generations.
+ * The RPC NEVER awaits a GitHub fetch — authorization and remote availability
+ * are independent facts.
+ */
+export interface StageWatchSchedulerPort {
+  arm(task: WatchTask): void
+  cancel(taskId: WatchTaskId): void
+  dispose(): void
+}
+
+const NOOP_SCHEDULER: StageWatchSchedulerPort = {
+  arm: () => {},
+  cancel: () => {},
+  dispose: () => {},
+}
 
 /**
  * StageWatchService — the server-authoritative management face.
@@ -47,13 +66,14 @@ import { taskInputFromSuggestion } from './task-from-suggestion'
  * retries, page refreshes, and concurrent calls all yield the same task.
  */
 export class StageWatchService extends TypertRemoteService {
-  private readonly creationQueues = new Map<string, Promise<WatchTaskView>>()
+  private readonly creationQueues = new Map<string, Promise<WatchTask>>()
   private readonly deps: { clock: Clock; idGen: IdGenerator }
 
   constructor(
     ctx: Context,
     readonly store: StageWatchStore,
     deps?: { clock?: Clock; idGen?: IdGenerator },
+    private readonly scheduler: StageWatchSchedulerPort = NOOP_SCHEDULER,
   ) {
     super(ctx, 'stagewatch')
     this.deps = { clock: deps?.clock ?? systemClock, idGen: deps?.idGen ?? defaultIdGenerator }
@@ -107,7 +127,9 @@ export class StageWatchService extends TypertRemoteService {
 
   /**
    * Create exactly one WatchTask from a persisted WatchSuggestion.
-   * Server-authoritative + idempotent (see class docs).
+   * Server-authoritative + idempotent. The task is armed after the durable
+   * create; the RPC never waits for a GitHub fetch (the initial baseline
+   * check runs in the background).
    */
   @Remote('createWatchTask')
   createWatchTask(request: unknown): Promise<RpcResult<WatchTaskView>> {
@@ -119,17 +141,36 @@ export class StageWatchService extends TypertRemoteService {
         return rpcErr('suggestion-not-found', `suggestion not found: ${parsed.suggestionId}`)
       }
       const queue = this.enqueueCreate(suggestionIdValue)
-      const taskView = await queue
-      return rpcOk(taskView)
+      const task = await queue
+      this.scheduler.arm(task)
+      return rpcOk(toTaskView(task))
     })
   }
 
+  /**
+   * Enable (or re-enable). Re-enable establishes a FRESH baseline: the last
+   * successful snapshot is cleared so changes that happened while disabled
+   * are never backfilled, then the task is armed with an initial check.
+   * (P2.5 frozen semantics; the durable patch stays within P2.2 fields.)
+   */
   @Remote('enableWatchTask')
   enableWatchTask(request: unknown): Promise<RpcResult<WatchTaskView>> {
     return this.run(async () => {
       const parsed = parseRpcRequest(watchTaskIdRequestSchema, request)
+      const id = watchTaskId(parsed.taskId)
+      const current = this.store.tasks.get(id)
+      if (current === undefined) {
+        return rpcErr('task-not-found', `watch task not found: ${parsed.taskId}`)
+      }
+      if (current.enabled) {
+        return rpcOk(toTaskView(current))
+      }
       try {
-        const task = await this.store.tasks.enable(watchTaskId(parsed.taskId))
+        const task = await this.store.tasks.update(id, {
+          enabled: true,
+          lastSuccessfulSnapshot: null,
+        })
+        this.scheduler.arm(task)
         return rpcOk(toTaskView(task))
       } catch (error) {
         return this.mapMutationError(error, 'task-not-found')
@@ -137,12 +178,18 @@ export class StageWatchService extends TypertRemoteService {
     })
   }
 
+  /**
+   * Disable: persist the durable flag, then cancel the timer and invalidate
+   * the execution generation so an in-flight check cannot commit (failsafe:
+   * the generation guard prevents writes even if cancellation were to fail).
+   */
   @Remote('disableWatchTask')
   disableWatchTask(request: unknown): Promise<RpcResult<WatchTaskView>> {
     return this.run(async () => {
       const parsed = parseRpcRequest(watchTaskIdRequestSchema, request)
       try {
         const task = await this.store.tasks.disable(watchTaskId(parsed.taskId))
+        this.scheduler.cancel(task.id)
         return rpcOk(toTaskView(task))
       } catch (error) {
         return this.mapMutationError(error, 'task-not-found')
@@ -154,8 +201,12 @@ export class StageWatchService extends TypertRemoteService {
   deleteWatchTask(request: unknown): Promise<RpcResult<{ deleted: boolean }>> {
     return this.run(async () => {
       const parsed = parseRpcRequest(watchTaskIdRequestSchema, request)
+      const id = watchTaskId(parsed.taskId)
       try {
-        const deleted = await this.store.tasks.delete(watchTaskId(parsed.taskId))
+        // Cancel first (local); delete must succeed even if cancellation were
+        // to fail — the generation guard already blocks old in-flight writes.
+        this.scheduler.cancel(id)
+        const deleted = await this.store.tasks.delete(id)
         return rpcOk({ deleted })
       } catch (error) {
         return this.mapMutationError(error, 'task-not-found')
@@ -166,7 +217,9 @@ export class StageWatchService extends TypertRemoteService {
   // ── internals ──────────────────────────────────────────────────────────────
 
   /** Serialize creation per suggestionId so concurrent calls yield one task. */
-  private enqueueCreate(suggestionIdValue: ReturnType<typeof suggestionId>): Promise<WatchTaskView> {
+  private enqueueCreate(
+    suggestionIdValue: ReturnType<typeof suggestionId>,
+  ): Promise<WatchTask> {
     const existing = this.creationQueues.get(suggestionIdValue)
     if (existing !== undefined) return existing
     const task = this.createTaskOnce(suggestionIdValue).finally(() => {
@@ -178,21 +231,20 @@ export class StageWatchService extends TypertRemoteService {
 
   private async createTaskOnce(
     suggestionIdValue: ReturnType<typeof suggestionId>,
-  ): Promise<WatchTaskView> {
+  ): Promise<WatchTask> {
     const suggestion = this.store.suggestions.get(suggestionIdValue)
     if (suggestion === undefined) {
       throw rpcErr('suggestion-not-found', `suggestion not found: ${suggestionIdValue}`)
     }
     const existing = this.store.tasks.findBySuggestionId(suggestionIdValue)
-    if (existing !== undefined) return toTaskView(existing)
+    if (existing !== undefined) return existing
     try {
-      const task = await this.store.tasks.create(taskInputFromSuggestion(suggestion))
-      return toTaskView(task)
+      return await this.store.tasks.create(taskInputFromSuggestion(suggestion))
     } catch (error) {
       // Race loser: the persistence-level one-task-per-suggestion guard fired.
       if (error instanceof StageWatchConflictError) {
         const winner = this.store.tasks.findBySuggestionId(suggestionIdValue)
-        if (winner !== undefined) return toTaskView(winner)
+        if (winner !== undefined) return winner
       }
       throw error
     }
