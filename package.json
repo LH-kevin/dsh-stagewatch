@@ -43,7 +43,19 @@
     "lib/types/**/*.d.ts",
     "cordis.patch.yml"
   ],
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "harness-plugin",
+    "github",
+    "watch",
+    "monitoring",
+    "pull-request",
+    "issue",
+    "cordis"
+  ],
   "scripts": {
+    "prepack": "npm run build",
     "build": "npm run build:host && npm run build:client",
     "build:host": "tsc -p tsconfig.build.json",
     "build:client": "node scripts/build-client.mjs",

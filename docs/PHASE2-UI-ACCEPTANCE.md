@@ -14,7 +14,7 @@ Deferred checks:
 > storage-json 根 = `$DSH_HOME/storages`、web 默认 `127.0.0.1:3080`），不是猜测。
 >
 > **隔离原则**：验收使用项目内的 `.acceptance\home` 作为独立 `DSH_HOME`
-> （已 gitignored）。绝不修改你的正式 `C:\Users\huan2\.dsh`、绝不触碰真实开发会话数据。
+> （已 gitignored）。绝不修改你的正式 `<DSH_HOME>`、绝不触碰真实开发会话数据。
 
 ---
 
@@ -64,7 +64,7 @@ summary `litellm PR #37677 已合并。`，acknowledgedAt = null）。
 ### 0.1 构建插件（每次代码变更后重跑）
 
 ```powershell
-cd 'E:\Projects\DSH StageWatch'
+cd '<repo>'
 npm run build
 ```
 
@@ -75,8 +75,8 @@ npm run build
 ### 0.2 创建隔离 acceptance profile（复制真实 web profile 骨架，不改原文件）
 
 ```powershell
-$src = 'C:\Users\huan2\.dsh\profiles\web'
-$dst = 'E:\Projects\DSH StageWatch\.acceptance\home\profiles\web'
+$src = '<DSH_HOME>\profiles\web'
+$dst = '<repo>\.acceptance\home\profiles\web'
 New-Item -ItemType Directory -Force -Path $dst | Out-Null
 Copy-Item (Join-Path $src 'cordis.yml')        $dst
 Copy-Item (Join-Path $src 'cordis.patch.yml')  $dst
@@ -97,14 +97,14 @@ Copy-Item (Join-Path $src 'pnpm-workspace.yaml') $dst
 然后安装本地插件（dsh plugin 在 profile 目录内转发 pnpm；需要 pnpm 可用）：
 
 ```powershell
-$env:DSH_HOME = 'E:\Projects\DSH StageWatch\.acceptance\home'
-dsh plugin --profile web add 'E:\Projects\DSH StageWatch'
+$env:DSH_HOME = '<repo>\.acceptance\home'
+dsh plugin --profile web add '<repo>'
 ```
 
 ### 0.4 验证 profile 树里确实有 stagewatch 行
 
 ```powershell
-$env:DSH_HOME = 'E:\Projects\DSH StageWatch\.acceptance\home'
+$env:DSH_HOME = '<repo>\.acceptance\home'
 dsh --profile web --dump-config
 ```
 
@@ -117,7 +117,7 @@ dsh --profile web --dump-config
 ### 启动（注意：正式 GUI 占用 3080，验收实例用 3081）
 
 ```powershell
-$env:DSH_HOME = 'E:\Projects\DSH StageWatch\.acceptance\home'
+$env:DSH_HOME = '<repo>\.acceptance\home'
 dsh --profile web --port 3081 --no-open
 ```
 
@@ -199,8 +199,8 @@ fixture 只写隔离 acceptance storage（见第 4 节），**不新增任何 pr
 ### Step A — Seed fixture（在启动 web 实例**之前**执行一次）
 
 ```powershell
-cd 'E:\Projects\DSH StageWatch'
-$env:DSH_HOME = 'E:\Projects\DSH StageWatch\.acceptance\home'
+cd '<repo>'
+$env:DSH_HOME = '<repo>\.acceptance\home'
 node scripts/seed-acceptance-notification.mjs
 ```
 
@@ -263,19 +263,19 @@ node scripts/seed-acceptance-notification.mjs
 ## 4. 说明
 
 - `.acceptance\home` 是隔离 `DSH_HOME`（gitignored）：web 实例的存储根
-  `$DSH_HOME/storages` = `E:\Projects\DSH StageWatch\.acceptance\home\storages`，
-  seed/inspect 脚本与 web 实例读写**同一目录**，且绝不触碰 `C:\Users\huan2\.dsh`。
+  `$DSH_HOME/storages` = `<repo>\.acceptance\home\storages`，
+  seed/inspect 脚本与 web 实例读写**同一目录**，且绝不触碰 `<DSH_HOME>`。
 - P2.3 创建的 task 是 enabled：acceptance 实例会按冻结契约调度只读轮询
   （interval ≥ 15 分钟 + 初始 baseline 检查），这属于预期只读行为。
 - P2.6 fixture 的任务是 **disabled**，因此通知 UI 验收不会触发任何 GitHub 请求。
 - 如果你不想用 3081 端口，改 `--port <其他>` 即可，但**不要**用 3080（与当前 GUI 冲突）。
 - 所有命令基于本机已安装 dsh 0.1.1-rc.2 的真实 CLI（`dsh` 位于
-  `E:\DeepSeekharness\npm-cache\_npx\1e7f6d9597241db0\node_modules\.bin\dsh.ps1`）。
+  `<dsh-cli-path>`）。
 
 ## 5. 只读状态检查（任意时刻）
 
 ```powershell
-cd 'E:\Projects\DSH StageWatch'
+cd '<repo>'
 node scripts/inspect-acceptance-state.mjs
 ```
 

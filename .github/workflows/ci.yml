@@ -1,0 +1,35 @@
+name: CI
+
+# Public-source regression gate: typecheck + lint + build + test + pack preview.
+# No publish, no release jobs, no secrets, no external GitHub API calls.
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # Single validated major version (project validated on Node v24).
+          # Limitation documented in docs/RELEASE-CHECKLIST.md — a wider matrix
+          # is deferred until a defensible Node contract is established.
+          node-version: 24
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Typecheck + lint + build + test
+        run: npm run check
+
+      - name: Package preview (prepack rebuilds lib/)
+        run: npm pack --dry-run
+
+      - name: Supply-chain audit (canonical registry)
+        run: npm audit --registry=https://registry.npmjs.org
