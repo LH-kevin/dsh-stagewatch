@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { openStageWatchStore } from '../src/storage'
 import { StageWatchService } from '../src/service/stagewatch-service'
-import { sessionId, turnId, watchTaskId } from '../src/model'
+import { notificationId, sessionId, turnId, watchEventId, watchTaskId } from '../src/model'
 import { createTestStorage, type TestStorageHandle } from './helpers/storage'
 import { fixedClockAt, sequentialIdGen, suggestionInput } from './fixtures'
 
@@ -17,10 +17,11 @@ afterEach(async () => {
 async function makeService() {
   const handle = await createTestStorage()
   openHandles.push(handle)
-  const deps = { clock: fixedClockAt('2026-01-02T03:04:05.000Z').clock, idGen: sequentialIdGen('id').idGen }
+  const clock = fixedClockAt('2026-01-02T03:04:05.000Z')
+  const deps = { clock: clock.clock, idGen: sequentialIdGen('id').idGen }
   const store = await openStageWatchStore(handle.facility, deps)
   const service = new StageWatchService(handle.ctx, store, deps)
-  return { handle, store, service }
+  return { handle, store, service, clock }
 }
 
 describe('StageWatch RPC — createWatchTask', () => {
@@ -189,6 +190,92 @@ describe('StageWatch RPC — suggestion query', () => {
     const { service } = await makeService()
     const result = await service.listWatchSuggestions({ sessionId: 's', turn: 'abc' })
     expect(result).toMatchObject({ ok: false, error: { code: 'invalid-request' } })
+  })
+})
+
+describe('StageWatch RPC — notifications (P2.6)', () => {
+  async function seedNotification(
+    store: Awaited<ReturnType<typeof makeService>>['store'],
+    summary: string,
+  ) {
+    // id embeds summary length so ids are distinct; createdAt comes from the
+    // store's (advancing) clock.
+    const id = notificationId(`notification-${summary.length}-${summary.charCodeAt(0)}`)
+    return store.notifications.createOrGet(id, {
+      taskId: watchTaskId('task-1'),
+      eventId: watchEventId(`event-${summary.length}-${summary.charCodeAt(0)}`),
+      summary,
+      originatingSessionId: sessionId('session-a'),
+      originatingTurnId: turnId('10'),
+    })
+  }
+
+  it('listNotifications returns newest-first with a default page size', async () => {
+    const { store, service, clock } = await makeService()
+    await seedNotification(store, 'litellm PR #37677 已合并。')
+    clock.advance(60_000)
+    await seedNotification(store, 'litellm PR #37677 已关闭且未合并。')
+    const result = await service.listNotifications({})
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.map((n) => n.summary)).toEqual([
+      'litellm PR #37677 已关闭且未合并。',
+      'litellm PR #37677 已合并。',
+    ])
+  })
+
+  it('listNotifications honors limit (1..100)', async () => {
+    const { store, service, clock } = await makeService()
+    await seedNotification(store, 'a')
+    clock.advance(60_000)
+    await seedNotification(store, 'b')
+    clock.advance(60_000)
+    await seedNotification(store, 'c')
+    const limited = await service.listNotifications({ limit: 2 })
+    expect(limited.ok && limited.value).toHaveLength(2)
+    expect(limited.ok && limited.value[0]?.summary).toBe('c')
+    const bad = await service.listNotifications({ limit: 0 })
+    expect(bad).toMatchObject({ ok: false, error: { code: 'invalid-request' } })
+    const bad2 = await service.listNotifications({ limit: 101 })
+    expect(bad2).toMatchObject({ ok: false, error: { code: 'invalid-request' } })
+  })
+
+  it('getUnreadNotificationCount is server-authoritative over all durable records', async () => {
+    const { store, service } = await makeService()
+    await seedNotification(store, 'one')
+    const second = await seedNotification(store, 'two')
+    await store.notifications.acknowledge(second.id)
+    const result = await service.getUnreadNotificationCount({})
+    expect(result.ok && result.value.count).toBe(1)
+  })
+
+  it('acknowledgeNotification is idempotent and stamps the server Clock', async () => {
+    const { store, service } = await makeService()
+    const notification = await seedNotification(store, 'one')
+    const first = await service.acknowledgeNotification({ notificationId: notification.id })
+    expect(first.ok).toBe(true)
+    if (!first.ok) return
+    expect(first.value.acknowledgedAt).toBe('2026-01-02T03:04:05.000Z') // fixed server Clock
+    const second = await service.acknowledgeNotification({ notificationId: notification.id })
+    expect(second.ok && second.value.acknowledgedAt).toBe(first.value.acknowledgedAt)
+  })
+
+  it('acknowledge rejects an unknown id with the closed notification-not-found code', async () => {
+    const { service } = await makeService()
+    const result = await service.acknowledgeNotification({ notificationId: 'nope' })
+    expect(result).toMatchObject({ ok: false, error: { code: 'notification-not-found' } })
+  })
+
+  it('the client cannot forge summary/timestamps on acknowledge (strict request)', async () => {
+    const { store, service } = await makeService()
+    const notification = await seedNotification(store, 'one')
+    const forged = await service.acknowledgeNotification({
+      notificationId: notification.id,
+      summary: 'forged',
+      acknowledgedAt: '1970-01-01T00:00:00.000Z',
+      originatingSessionId: 'evil',
+    } as never)
+    expect(forged).toMatchObject({ ok: false, error: { code: 'invalid-request' } })
   })
 })
 

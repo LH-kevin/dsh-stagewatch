@@ -1,7 +1,11 @@
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { parseWith, StageWatchConflictError, StageWatchNotFoundError } from '../errors'
 import { isoNow } from '../clock'
-import { notificationId, type NotificationId } from '../model/ids'
+import {
+  notificationId,
+  type NotificationId,
+  type WatchEventId,
+} from '../model/ids'
 import {
   stageWatchNotificationSchema,
   toStageWatchNotification,
@@ -41,6 +45,40 @@ export class NotificationRepository {
   get(id: NotificationId): StageWatchNotification | undefined {
     const record = this.table.get(id)
     return record === undefined ? undefined : toStageWatchNotification(record)
+  }
+
+  /** Lookup by the source WatchEvent (one-notification-per-event). */
+  findByEventId(eventId: WatchEventId): StageWatchNotification | undefined {
+    for (const [, record] of this.table.entries()) {
+      if (record.eventId === eventId) return toStageWatchNotification(record)
+    }
+    return undefined
+  }
+
+  /**
+   * Create-or-get with a deterministic id (P2.6): one durable WatchEvent ⇒ at
+   * most one Notification. Concurrent materializations of the same event
+   * either hit the id check, the event lookup, or overwrite the same logical
+   * record — the result is always one notification.
+   */
+  async createOrGet(
+    id: NotificationId,
+    input: StageWatchNotificationInput,
+  ): Promise<StageWatchNotification> {
+    const existing = this.table.get(id)
+    if (existing !== undefined) return toStageWatchNotification(existing)
+    const byEvent = this.findByEventId(input.eventId)
+    if (byEvent !== undefined) return byEvent
+    const notification: StageWatchNotification = {
+      id,
+      ...input,
+      createdAt: isoNow(this.deps.clock),
+      acknowledgedAt: null,
+    }
+    const record: StageWatchNotificationRecord = { ...notification }
+    parseWith(stageWatchNotificationSchema, record, 'stagewatch notification')
+    await this.table.put(id, record)
+    return notification
   }
 
   list(): StageWatchNotification[] {

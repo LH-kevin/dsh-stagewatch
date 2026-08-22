@@ -17,7 +17,7 @@ ARCHITECTURE VERDICT: READY_FOR_MVP
 | P2.3 Suggestion + RPC + UI Button | ✅ DONE | 见 `docs/CONSENT-FLOW.md`（`P2.3-UI-RUNTIME-01` 保持 OPEN） |
 | P2.4 GitHub provider + snapshot | ✅ DONE | 见 `docs/GITHUB-PROVIDER-CONTRACT.md` |
 | P2.5 Scheduler + semantic diff | ✅ DONE | 见 `docs/WATCH-EXECUTION-CONTRACT.md` |
-| P2.6 Notification UI | ⏳ pending | 待授权 |
+| P2.6 Notification UI | ✅ DONE | 见 `docs/NOTIFICATION-CONTRACT.md`（`P2.6-UI-RUNTIME-01` 保持 OPEN） |
 | P2.7 Full MVP integration | ⏳ pending | 待授权 |
 
 ---
@@ -113,7 +113,8 @@ UI badge / notification view
 ## 6. RPC（复用 `ctx.remote.$mount`）
 
 至少提供：`createWatchTask / listWatchTasks / getWatchTask / enableWatchTask /
-disableWatchTask / deleteWatchTask / listNotifications / acknowledgeNotification`。
+disableWatchTask / deleteWatchTask / listNotifications / getUnreadNotificationCount /
+acknowledgeNotification`。
 其中 `create / disable / delete / list` 必须存在。
 **不暴露任何 GitHub mutation RPC。**
 
@@ -178,12 +179,13 @@ Harness restart 后不得重复发送已持久化的事件。
 
 ---
 
-## 14. Notification MVP
+## 14. Notification MVP（P2.6 已实现，见 docs/NOTIFICATION-CONTRACT.md）
 
 - 定义为 StageWatch persistent notification：task、target、event type、human readable summary、
   createdAt、acknowledged、originating session。
-- Web UI：poll/refresh 显示 badge、unread count、notification list。
-- 示例文案：`LiteLLM PR #37677 已关闭且未合并。原监控原因：Issue #37269 被同范围 PR 阻塞。该阻塞条件可能已经消失。`
+- Web UI：10s polling 显示 badge、unread count、notification list、显式 acknowledge
+  （`conversation.session.header.actions` slot，Constraint B：无自定义 forwarded event）。
+- 示例文案：`litellm PR #37677 已合并。`
 - Phase 2 不自动继续 Agent 工作。
 
 ---

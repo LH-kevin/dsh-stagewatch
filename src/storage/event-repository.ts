@@ -64,4 +64,16 @@ export class WatchEventRepository {
     }
     return false
   }
+
+  /**
+   * Resolve the ACTUAL durable event for a dedupeKey (P2.6). A retry that hit
+   * the dedupe guard must reference the existing durable event identity, not a
+   * failed candidate's random id.
+   */
+  getByDedupeKey(dedupeKey: string): WatchEvent | undefined {
+    for (const [, record] of this.table.entries()) {
+      if (record.dedupeKey === dedupeKey) return toWatchEvent(record)
+    }
+    return undefined
+  }
 }

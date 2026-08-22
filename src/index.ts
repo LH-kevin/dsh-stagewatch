@@ -24,6 +24,7 @@ import { GitHubWatchProviderImpl, type GitHubWatchProvider } from './github/prov
 import { cordisIntervalScheduler } from './watcher/scheduler-port.js'
 import { WatchCheckRunnerImpl } from './watcher/coordinator.js'
 import { WatchScheduler } from './watcher/watch-scheduler.js'
+import { reconcileNotifications } from './notification/projector.js'
 
 /**
  * dsh-stagewatch — host plugin entry (P2.5 wiring).
@@ -72,6 +73,18 @@ export async function apply(ctx: Context): Promise<void> {
   // Startup re-arm: durable truth decides what is scheduled.
   for (const task of store.tasks.listEnabled()) {
     scheduler.arm(task)
+  }
+
+  // Startup reconciliation (P2.6): durable WatchEvents that predate this
+  // version (or a crash between EVENTS and SNAPSHOT) get their Notification
+  // materialized now. Deleted-task orphan events are skipped without
+  // resurrection; restart never duplicates.
+  const reconciled = await reconcileNotifications(store, log)
+  if (reconciled.materialized > 0 || reconciled.skipped > 0) {
+    log('stagewatch: notification reconciliation', {
+      materialized: String(reconciled.materialized),
+      skipped: String(reconciled.skipped),
+    })
   }
 
   ctx.effect(() => installStagewatchSuggestTool(ctx, store), 'stagewatch.tools')

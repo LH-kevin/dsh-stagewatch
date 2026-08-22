@@ -16,18 +16,24 @@ import type { IdGenerator } from '../model/ids'
 import { defaultIdGenerator } from '../model/ids'
 import {
   createWatchTaskRequestSchema,
+  getUnreadNotificationCountRequestSchema,
+  listNotificationsRequestSchema,
   listWatchSuggestionsRequestSchema,
   listWatchTasksRequestSchema,
+  notificationIdRequestSchema,
   parseRpcRequest,
   rpcErr,
   rpcOk,
+  toNotificationView,
   toSuggestionView,
   toTaskView,
   watchTaskIdRequestSchema,
   type RpcResult,
+  type WatchNotificationView,
   type WatchSuggestionView,
   type WatchTaskView,
 } from '../remote/contract'
+import { notificationId } from '../model/ids'
 import { taskInputFromSuggestion } from './task-from-suggestion'
 import type { WatchTask } from '../model/task'
 
@@ -210,6 +216,57 @@ export class StageWatchService extends TypertRemoteService {
         return rpcOk({ deleted })
       } catch (error) {
         return this.mapMutationError(error, 'task-not-found')
+      }
+    })
+  }
+
+  // ── notifications (P2.6) ───────────────────────────────────────────────────
+
+  /**
+   * Newest-first page of durable notifications (`createdAt DESC, id DESC`).
+   * Server-authoritative; the client never submits summaries or timestamps.
+   */
+  @Remote('listNotifications')
+  listNotifications(request: unknown): Promise<RpcResult<WatchNotificationView[]>> {
+    return this.run(async () => {
+      const parsed = parseRpcRequest(listNotificationsRequestSchema, request)
+      const limit = parsed.limit ?? 50
+      const sorted = [...this.store.notifications.list()].sort((a, b) => {
+        if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1
+        return a.id < b.id ? 1 : -1
+      })
+      return rpcOk(sorted.slice(0, limit).map(toNotificationView))
+    })
+  }
+
+  /** Server-authoritative unread count over ALL durable notifications. */
+  @Remote('getUnreadNotificationCount')
+  getUnreadNotificationCount(request: unknown): Promise<RpcResult<{ count: number }>> {
+    return this.run(async () => {
+      parseRpcRequest(getUnreadNotificationCountRequestSchema, request)
+      return rpcOk({ count: this.store.notifications.listUnread().length })
+    })
+  }
+
+  /**
+   * Idempotent acknowledge. The client submits ONLY `{notificationId}`; the
+   * server stamps `acknowledgedAt` with its own Clock. An unknown id is a
+   * closed-code `notification-not-found`, never a raw storage leak.
+   */
+  @Remote('acknowledgeNotification')
+  acknowledgeNotification(request: unknown): Promise<RpcResult<WatchNotificationView>> {
+    return this.run(async () => {
+      const parsed = parseRpcRequest(notificationIdRequestSchema, request)
+      try {
+        const notification = await this.store.notifications.acknowledge(
+          notificationId(parsed.notificationId),
+        )
+        return rpcOk(toNotificationView(notification))
+      } catch (error) {
+        if (error instanceof StageWatchNotFoundError) {
+          return rpcErr('notification-not-found', `notification not found: ${parsed.notificationId}`)
+        }
+        throw error
       }
     })
   }

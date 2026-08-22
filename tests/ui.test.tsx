@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ConversationSnapshot } from '@deepseek-ai/dsh-client-runtime/client'
 import {
+  NotificationBell,
   WatchActionButton,
   findTurnForMessageId,
 } from '../src/client'
@@ -10,11 +11,17 @@ import type { StagewatchRemoteNamespace } from '../src/remote/typert-client'
 import type {
   DeleteWatchTaskResult,
   ListWatchSuggestionsResult,
+  NotificationListResult,
+  NotificationResult,
+  UnreadNotificationCountResult,
   WatchTaskListResult,
   WatchTaskResult,
 } from '../src/remote/contract'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 const suggestionView = {
   id: 'sug-1',
@@ -88,6 +95,22 @@ function stubRemote(overrides: Partial<StagewatchRemoteNamespace> = {}): Stagewa
     enableWatchTask: async () => businessOk<WatchTaskResult>(ok(taskView)),
     disableWatchTask: async () => businessOk<WatchTaskResult>(ok(taskView)),
     deleteWatchTask: async () => businessOk<DeleteWatchTaskResult>(ok({ deleted: true })),
+    listNotifications: async () => businessOk<NotificationListResult>(ok([])),
+    getUnreadNotificationCount: async () =>
+      businessOk<UnreadNotificationCountResult>(ok({ count: 0 })),
+    acknowledgeNotification: async () =>
+      businessOk<NotificationResult>(
+        ok({
+          id: 'notification-x',
+          taskId: 'task-1',
+          eventId: 'event-1',
+          summary: 'litellm PR #37677 已合并。',
+          createdAt: '2026-01-02T03:04:05.000Z',
+          acknowledgedAt: null,
+          originatingSessionId: 'session-a',
+          originatingTurnId: '10',
+        }),
+      ),
   }
   return { ...base, ...overrides }
 }
@@ -219,5 +242,151 @@ describe('findTurnForMessageId', () => {
     const snapshot = snapshotWithNode('m1', 10)
     expect(findTurnForMessageId(snapshot, 'm1')).toBe(10)
     expect(findTurnForMessageId(snapshot, 'unknown')).toBeUndefined()
+  })
+})
+
+// ── NotificationBell (P2.6) ─────────────────────────────────────────────────
+
+const unreadNotification = {
+  id: 'notification-1',
+  taskId: 'task-1',
+  eventId: 'event-1',
+  summary: 'litellm PR #37677 已合并。',
+  createdAt: '2026-01-02T03:04:05.000Z',
+  acknowledgedAt: null,
+  originatingSessionId: 'session-a',
+  originatingTurnId: '10',
+}
+
+function renderBell(remote: StagewatchRemoteNamespace, sessionId = 'session-a') {
+  return render(<NotificationBell sessionId={sessionId} remote={remote} />)
+}
+
+function unreadRemote(overrides: Partial<StagewatchRemoteNamespace> = {}): StagewatchRemoteNamespace {
+  return stubRemote({
+    getUnreadNotificationCount: async () =>
+      businessOk<UnreadNotificationCountResult>(ok({ count: 1 })),
+    listNotifications: async () => businessOk<NotificationListResult>(ok([unreadNotification])),
+    ...overrides,
+  })
+}
+
+describe('NotificationBell', () => {
+  it('renders nothing before any notification exists', async () => {
+    const { container } = renderBell(stubRemote()) // count 0, empty list
+    await waitFor(() => expect(container.querySelector('.stagewatch-notifications')).toBeNull())
+  })
+
+  it('renders the unread badge and lists notifications on open', async () => {
+    renderBell(unreadRemote())
+    const trigger = await screen.findByText('通知 · 1')
+    fireEvent.click(trigger)
+    await screen.findByText('litellm PR #37677 已合并。')
+  })
+
+  it('opening the panel never acknowledges; only the explicit click does', async () => {
+    let ackCalls = 0
+    const remote = unreadRemote({
+      acknowledgeNotification: async (request) => {
+        ackCalls += 1
+        return businessOk<NotificationResult>(
+          ok({ ...unreadNotification, id: request.notificationId, acknowledgedAt: '2026-01-02T03:04:06.000Z' }),
+        )
+      },
+    })
+    renderBell(remote)
+    const trigger = await screen.findByText('通知 · 1')
+    fireEvent.click(trigger)
+    await screen.findByText('litellm PR #37677 已合并。')
+    expect(ackCalls).toBe(0) // render/open did NOT acknowledge
+    fireEvent.click(screen.getByText('标记已读'))
+    await waitFor(() => expect(ackCalls).toBe(1))
+    // Item acknowledged: no more acknowledge affordance, badge cleared.
+    expect(screen.queryByText('标记已读')).toBeNull()
+    expect(screen.getByText('通知')).toBeDefined()
+  })
+
+  it('an acknowledge failure keeps the item unread and offers retry', async () => {
+    const remote = unreadRemote({
+      acknowledgeNotification: async () =>
+        ({
+          ok: false,
+          error: { code: 'storage-failure', message: 'stagewatch operation failed' },
+        }) as never,
+    })
+    renderBell(remote)
+    const trigger = await screen.findByText('通知 · 1')
+    fireEvent.click(trigger)
+    await screen.findByText('litellm PR #37677 已合并。')
+    fireEvent.click(screen.getByText('标记已读'))
+    await screen.findByText('标记失败 · 重试')
+    expect(screen.getByText('通知 · 1')).toBeDefined() // still unread
+  })
+
+  it('notification_ui_uses_polling_not_custom_forwarded_events', async () => {
+    vi.useFakeTimers()
+    let countCalls = 0
+    const remote = stubRemote({
+      getUnreadNotificationCount: async () => {
+        countCalls += 1
+        return businessOk<UnreadNotificationCountResult>(ok({ count: 1 }))
+      },
+      listNotifications: async () => businessOk<NotificationListResult>(ok([unreadNotification])),
+    })
+    renderBell(remote)
+    await act(async () => {}) // flush the immediate mount poll
+    expect(countCalls).toBe(1)
+    expect(screen.getByText('通知 · 1')).toBeDefined()
+    // The badge changes ONLY via the 10s polling loop — no pushed events.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    expect(countCalls).toBe(2)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    expect(countCalls).toBe(3)
+  })
+
+  it('a poll failure retains the last-known-good state (never zeroes the badge)', async () => {
+    vi.useFakeTimers()
+    let fail = false
+    const remote = stubRemote({
+      getUnreadNotificationCount: async () => {
+        if (fail) {
+          return { ok: false, error: { code: 'transport', message: 'down', details: {} } } as never
+        }
+        return businessOk<UnreadNotificationCountResult>(ok({ count: 1 }))
+      },
+      listNotifications: async () => businessOk<NotificationListResult>(ok([unreadNotification])),
+    })
+    renderBell(remote)
+    await act(async () => {})
+    expect(screen.getByText('通知 · 1')).toBeDefined()
+    fail = true
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    expect(screen.getByText('通知 · 1')).toBeDefined() // retained, not zeroed
+  })
+
+  it('unmount clears the polling timer', async () => {
+    vi.useFakeTimers()
+    let countCalls = 0
+    const remote = stubRemote({
+      getUnreadNotificationCount: async () => {
+        countCalls += 1
+        return businessOk<UnreadNotificationCountResult>(ok({ count: 1 }))
+      },
+      listNotifications: async () => businessOk<NotificationListResult>(ok([unreadNotification])),
+    })
+    const view = renderBell(remote)
+    await act(async () => {})
+    expect(countCalls).toBe(1)
+    view.unmount()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000)
+    })
+    expect(countCalls).toBe(1) // no polls after unmount
   })
 })

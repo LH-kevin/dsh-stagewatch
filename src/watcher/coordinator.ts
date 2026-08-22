@@ -7,6 +7,7 @@ import type { IdGenerator } from '../model/ids'
 import { StageWatchConflictError } from '../errors'
 import type { GitHubWatchProvider } from '../github/provider'
 import { diff, changeFingerprint } from './diff'
+import { materializeNotification } from '../notification/projector'
 
 /**
  * WatchCheckRunner — one guarded watch check (frozen P2.5).
@@ -72,28 +73,44 @@ export class WatchCheckRunnerImpl {
       return
     }
 
-    // EVENTS FIRST — each write re-verifies existence/enabled/generation.
+    // EVENTS → NOTIFICATIONS → SNAPSHOT (P2.6 commit ordering). Each write
+    // re-verifies existence/enabled/generation.
     const changes = diff(previous, current)
     for (const change of changes) {
       if (!this.canCommit(taskId, generation)) return
       const dedupeKey = `${taskId}:${change.type}:${changeFingerprint(change)}`
-      if (this.deps.store.events.existsByDedupeKey(dedupeKey)) continue
-      try {
-        await this.deps.store.events.append({
-          taskId,
-          type: change.type,
-          dedupeKey,
-          previous: change.previous,
-          current: change.current,
-        })
-        this.deps.log?.('stagewatch: event persisted', { taskId, eventType: change.type })
-      } catch (error) {
-        if (error instanceof StageWatchConflictError) continue // already durable
-        throw error
+      // Resolve the ACTUAL durable event identity (retries must not reference
+      // a failed candidate's random id).
+      let durable = this.deps.store.events.getByDedupeKey(dedupeKey)
+      if (durable === undefined) {
+        try {
+          durable = await this.deps.store.events.append({
+            taskId,
+            type: change.type,
+            dedupeKey,
+            previous: change.previous,
+            current: change.current,
+          })
+        } catch (error) {
+          if (error instanceof StageWatchConflictError) {
+            durable = this.deps.store.events.getByDedupeKey(dedupeKey)
+          } else {
+            throw error
+          }
+        }
       }
+      if (durable === undefined) {
+        throw new Error(`durable watch event could not be resolved for dedupeKey ${dedupeKey}`)
+      }
+      this.deps.log?.('stagewatch: event persisted', { taskId, eventType: change.type })
+      // NOTIFICATION must be durable BEFORE the snapshot advances; a failure
+      // here propagates and blocks the snapshot update.
+      if (!this.canCommit(taskId, generation)) return
+      await materializeNotification(this.deps.store, task, durable, change)
+      this.deps.log?.('stagewatch: notification materialized', { taskId, eventId: durable.id })
     }
 
-    // SNAPSHOT SECOND — only after every event is durable.
+    // SNAPSHOT SECOND — only after every event AND notification is durable.
     if (!this.canCommit(taskId, generation)) return
     await this.deps.store.tasks.update(taskId, {
       lastSuccessfulSnapshot: current,

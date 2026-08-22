@@ -3,9 +3,15 @@ import type { z } from 'zod'
 import {
   createWatchTaskRequestSchema,
   deleteWatchTaskResultSchema,
+  getUnreadNotificationCountRequestSchema,
+  listNotificationsRequestSchema,
   listWatchSuggestionsRequestSchema,
   listWatchSuggestionsResultSchema,
   listWatchTasksRequestSchema,
+  notificationIdRequestSchema,
+  notificationListResultSchema,
+  notificationResultSchema,
+  unreadNotificationCountResultSchema,
   watchTaskIdRequestSchema,
   watchTaskListResultSchema,
   watchTaskResultSchema,
@@ -108,6 +114,27 @@ const METHODS: readonly MethodSpec[] = [
     requestSchema: watchTaskIdRequestSchema,
     resultSymbol: 'DeleteWatchTaskResult',
     resultSchema: deleteWatchTaskResultSchema,
+  },
+  {
+    method: 'listNotifications',
+    requestSymbol: 'ListNotificationsRequest',
+    requestSchema: listNotificationsRequestSchema,
+    resultSymbol: 'NotificationListResult',
+    resultSchema: notificationListResultSchema,
+  },
+  {
+    method: 'getUnreadNotificationCount',
+    requestSymbol: 'GetUnreadNotificationCountRequest',
+    requestSchema: getUnreadNotificationCountRequestSchema,
+    resultSymbol: 'UnreadNotificationCountResult',
+    resultSchema: unreadNotificationCountResultSchema,
+  },
+  {
+    method: 'acknowledgeNotification',
+    requestSymbol: 'NotificationIdRequest',
+    requestSchema: notificationIdRequestSchema,
+    resultSymbol: 'NotificationResult',
+    resultSchema: notificationResultSchema,
   },
 ]
 

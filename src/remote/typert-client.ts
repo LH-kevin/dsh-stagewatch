@@ -7,9 +7,15 @@ import { STAGEWATCH_INVOCATIONS } from './typert-host'
 import type {
   CreateWatchTaskRequest,
   DeleteWatchTaskResult,
+  GetUnreadNotificationCountRequest,
+  ListNotificationsRequest,
   ListWatchSuggestionsRequest,
   ListWatchSuggestionsResult,
   ListWatchTasksRequest,
+  NotificationIdRequest,
+  NotificationListResult,
+  NotificationResult,
+  UnreadNotificationCountResult,
   WatchTaskIdRequest,
   WatchTaskListResult,
   WatchTaskResult,
@@ -41,6 +47,15 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     deleteWatchTask: (
       request: WatchTaskIdRequest,
     ) => Promise<RemoteResult<DeleteWatchTaskResult>>
+    listNotifications: (
+      request: ListNotificationsRequest,
+    ) => Promise<RemoteResult<NotificationListResult>>
+    getUnreadNotificationCount: (
+      request: GetUnreadNotificationCountRequest,
+    ) => Promise<RemoteResult<UnreadNotificationCountResult>>
+    acknowledgeNotification: (
+      request: NotificationIdRequest,
+    ) => Promise<RemoteResult<NotificationResult>>
   }
   interface TypertRemoteMap {
     'stagewatch/listWatchSuggestions': (
@@ -64,6 +79,15 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'stagewatch/deleteWatchTask': (
       request: WatchTaskIdRequest,
     ) => Promise<RemoteResult<DeleteWatchTaskResult>>
+    'stagewatch/listNotifications': (
+      request: ListNotificationsRequest,
+    ) => Promise<RemoteResult<NotificationListResult>>
+    'stagewatch/getUnreadNotificationCount': (
+      request: GetUnreadNotificationCountRequest,
+    ) => Promise<RemoteResult<UnreadNotificationCountResult>>
+    'stagewatch/acknowledgeNotification': (
+      request: NotificationIdRequest,
+    ) => Promise<RemoteResult<NotificationResult>>
   }
   interface TypertRemoteNamespaceMap {
     stagewatch: TypertRemoteNamespace$73746167657761746368

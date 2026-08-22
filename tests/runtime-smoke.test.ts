@@ -14,6 +14,8 @@ import { TYPERT } from '../src/remote/typert-host'
 import { installStagewatchSuggestTool } from '../src/tools/stagewatch-suggest'
 import { openStageWatchStore } from '../src/storage'
 import * as plugin from '../src/index'
+import { diff, changeFingerprint } from '../src/watcher/diff'
+import { prSnapshot } from './fixtures'
 
 /**
  * Real Harness runtime smoke (P2.3/P2.5) — in-process, REAL packages at the
@@ -200,10 +202,16 @@ describe('real Harness runtime smoke', () => {
     expect(mounted).toHaveLength(1)
     const contribution = mounted[0] as { package: string; descriptors: unknown[] }
     expect(contribution.package).toBe('dsh-stagewatch')
-    expect(contribution.descriptors.length).toBe(7)
+    // P2.6: 7 management methods + listNotifications + getUnreadNotificationCount
+    // + acknowledgeNotification.
+    expect(contribution.descriptors.length).toBe(10)
+    expect(registrations).toHaveLength(2)
     expect(registrations[0]?.opts.id).toBe('stagewatch')
     expect(registrations[0]?.opts.order).toBe(20)
     expect(typeof registrations[0]?.component).toBe('function')
+    expect(registrations[1]?.opts.id).toBe('stagewatch-notifications')
+    expect(registrations[1]?.opts.order).toBe(20)
+    expect(typeof registrations[1]?.component).toBe('function')
   })
 
   it('the REAL scheduler re-arms durable enabled tasks on startup and clears on dispose', async () => {
@@ -266,6 +274,100 @@ describe('real Harness runtime smoke', () => {
       const disabled = await ctx.stagewatch.disableWatchTask({ taskId: enabled.id })
       expect(disabled.ok).toBe(true)
       expect(scheduler.armedCount).toBe(0)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('startup reconciliation + REAL gateway list/count/acknowledge for notifications', async () => {
+    const root = await freshRoot()
+    // Pre-seed a P2.5-era durable WatchEvent (no notification) on disk.
+    {
+      const seedCtx = new Context()
+      await seedCtx.plugin(Storage)
+      await seedCtx.plugin(storageJson, { root })
+      await seedCtx.plugin(storageDomain, { backend: 'json' })
+      const store = await openStageWatchStore(seedCtx.storageDomain)
+      const suggestion = await store.suggestions.create({
+        provider: 'github',
+        target: { kind: 'github_pull_request', repository: { owner: 'BerriAI', repo: 'litellm' }, number: 37677 },
+        reason: 'waiting for merge',
+        suggestedConditions: [{ category: 'waiting_for_merge' }],
+        suggestedIntervalMinutes: 60,
+        originatingSessionId: 'session-smoke' as never,
+        originatingTurnId: '3' as never,
+      })
+      const task = await store.tasks.create({
+        provider: 'github',
+        target: suggestion.target,
+        conditions: suggestion.suggestedConditions,
+        intervalMinutes: 60,
+        suggestionId: suggestion.id,
+        originatingSessionId: suggestion.originatingSessionId,
+        originatingTurnId: suggestion.originatingTurnId,
+      })
+      // The event must carry the REAL fingerprint so startup reconciliation
+      // can reconstruct the change (no GitHub, no scheduler — a historical
+      // durable fact).
+      const change = diff(
+        prSnapshot({ state: 'open', merged: false, draft: false }),
+        prSnapshot({ state: 'closed', merged: true, draft: false }),
+      )[0]!
+      await store.events.append({
+        taskId: task.id,
+        type: change.type,
+        dedupeKey: `${task.id}:${change.type}:${changeFingerprint(change)}`,
+        previous: change.previous,
+        current: change.current,
+      })
+      await store.close()
+      await seedCtx.fiber.dispose()
+    }
+    // Real plugin boot: startup reconciliation materializes the notification.
+    const ctx = await composeHost(root)
+    try {
+      await ctx.typert.register(TYPERT)
+      const notifications = ctx.stagewatch.store.notifications.list()
+      expect(notifications).toHaveLength(1)
+      expect(notifications[0]?.summary).toBe('litellm PR #37677 已合并。')
+      const id = notifications[0]!.id
+
+      // REAL gateway dispatch: unread count → list → acknowledge → count 0.
+      const before = await ctx.typertGateway.invoke({
+        namespace: 'stagewatch',
+        method: 'getUnreadNotificationCount',
+        args: { request: {} },
+      })
+      expect(before).toMatchObject({ ok: true, value: { count: 1 } })
+
+      const listed = await ctx.typertGateway.invoke({
+        namespace: 'stagewatch',
+        method: 'listNotifications',
+        args: { request: { limit: 50 } },
+      })
+      expect(listed).toMatchObject({ ok: true, value: [{ id, acknowledgedAt: null }] })
+
+      const acknowledged = await ctx.typertGateway.invoke({
+        namespace: 'stagewatch',
+        method: 'acknowledgeNotification',
+        args: { request: { notificationId: id } },
+      })
+      expect(acknowledged).toMatchObject({ ok: true, value: { id, acknowledgedAt: expect.any(String) } })
+
+      const after = await ctx.typertGateway.invoke({
+        namespace: 'stagewatch',
+        method: 'getUnreadNotificationCount',
+        args: { request: {} },
+      })
+      expect(after).toMatchObject({ ok: true, value: { count: 0 } })
+
+      // Idempotent acknowledge through the gateway.
+      const again = await ctx.typertGateway.invoke({
+        namespace: 'stagewatch',
+        method: 'acknowledgeNotification',
+        args: { request: { notificationId: id } },
+      })
+      expect(again).toMatchObject({ ok: true, value: { id, acknowledgedAt: expect.any(String) } })
     } finally {
       await ctx.fiber.dispose()
     }
