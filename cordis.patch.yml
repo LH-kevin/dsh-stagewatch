@@ -1,0 +1,19 @@
+# dsh-stagewatch bundle patch.
+#
+# Mounting: add `dsh-stagewatch` to the profile's `dsh.profile.bundles` list
+# (bundle resolution: dsh installation first, then the profile directory), or
+# insert this row in a profile / `$DSH_HOME/cordis.patch.yml` user patch layer.
+#
+# ONE row carries both faces:
+#   - host half:  `lib/index.js` activates as a Loader entry (name/apply).
+#   - browser half: `exports["./client"]` + the `dsh.client` manifest are
+#     scanned by `dsh-client-modules` into `window.__DSH_BOOT__` and served at
+#     `/plugins/stagewatch/client.js` — no web-frontend changes required.
+#
+# Note for non-web profiles: the `storage` / `storage-json` / `storage-domain`
+# rows exist only in the `@deepseek-ai/dsh-web-app` bundle patch; a profile
+# that does not mount dsh-web-app must insert those rows itself for the
+# P2.2+ storage-domain persistence to activate.
+- insert:
+    - id: stagewatch
+      name: 'dsh-stagewatch'
