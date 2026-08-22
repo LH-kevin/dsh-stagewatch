@@ -362,29 +362,45 @@ export function NotificationBell({ remote }: NotificationBellProps) {
 }
 
 export function apply(ctx: Context): void {
+  // Mount the Remote namespace from THIS fiber, which does not depend on it:
+  // a fiber that must mount its own dependency cannot also declare that
+  // dependency in its inject (it would never activate before the mount runs).
+  // The UI entries live in a nested fiber that DECLARES `remote.stagewatch` —
+  // the Cordis contract requires the consuming fiber to declare
+  // `remote.<namespace>` in its inject (verified against @deepseek-ai/cordis
+  // 0.1.1-rc.2: `ctx.remote.<ns>` resolves through the traced service to
+  // `ctx["remote.<ns>"]`, which the resolution walk only finds in a fiber
+  // whose inject declares it; without it the walk throws
+  // `cannot get property "remote.stagewatch" without inject`).
   void ctx.remote.$mount(STAGEWATCH_REMOTE).catch((error: unknown) => {
     console.error('stagewatch: remote mount failed', error)
   })
-  ctx.slots.inject('conversation.chat.assistant-actions', () =>
-    ctx.slots.register(
-      {
-        name: 'conversation.chat.assistant-actions',
-        id: 'stagewatch',
-        order: 20,
-        inject: () => ({ remote: ctx.remote.stagewatch }),
-      },
-      WatchActionButton as never,
-    ),
-  )
-  ctx.slots.inject('conversation.session.header.actions', () =>
-    ctx.slots.register(
-      {
-        name: 'conversation.session.header.actions',
-        id: 'stagewatch-notifications',
-        order: 20,
-        inject: () => ({ remote: ctx.remote.stagewatch }),
-      },
-      NotificationBell as never,
-    ),
-  )
+  ctx.plugin({
+    name: 'dsh-stagewatch.ui',
+    inject: ['slots', 'remote', 'remote.stagewatch'],
+    apply: (uiCtx) => {
+      uiCtx.slots.inject('conversation.chat.assistant-actions', () =>
+        uiCtx.slots.register(
+          {
+            name: 'conversation.chat.assistant-actions',
+            id: 'stagewatch',
+            order: 20,
+            inject: () => ({ remote: uiCtx.remote.stagewatch }),
+          },
+          WatchActionButton as never,
+        ),
+      )
+      uiCtx.slots.inject('conversation.session.header.actions', () =>
+        uiCtx.slots.register(
+          {
+            name: 'conversation.session.header.actions',
+            id: 'stagewatch-notifications',
+            order: 20,
+            inject: () => ({ remote: uiCtx.remote.stagewatch }),
+          },
+          NotificationBell as never,
+        ),
+      )
+    },
+  })
 }

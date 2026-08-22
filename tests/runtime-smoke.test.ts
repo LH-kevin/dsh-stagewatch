@@ -179,7 +179,9 @@ describe('real Harness runtime smoke', () => {
     expect(typeof mod.apply).toBe('function')
     expect(Array.isArray(mod.inject)).toBe(true)
 
-    // Mount with stub client services.
+    // Mount with stub client services. apply() now nests the UI registration
+    // in a plugin fiber (P2.7 FIX: the consuming fiber must declare
+    // `remote.stagewatch` in its inject), so the stub needs `plugin`.
     const mounted: unknown[] = []
     const registrations: { opts: { id?: string; order?: number }; component: unknown }[] = []
     const clientCtx = {
@@ -196,6 +198,10 @@ describe('real Harness runtime smoke', () => {
           registrations.push({ opts, component })
           return () => {}
         },
+      },
+      plugin: (opts: { apply: (ctx: unknown) => void }) => {
+        opts.apply(clientCtx)
+        return Promise.resolve()
       },
     }
     await mod.apply(clientCtx)
