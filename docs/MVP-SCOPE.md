@@ -8,6 +8,18 @@ ARCHITECTURE VERDICT: READY_FOR_MVP
 > 本文件冻结 Phase 2（MVP 实现）范围。来源：项目主控的 Phase 2 授权指令。
 > 任何超出本文件的内容都属于 Phase 3+，除非主控另行授权。
 
+## 实现状态
+
+| 子阶段 | 状态 | 说明 |
+|---|---|---|
+| P2.1 Project skeleton + docs | ✅ DONE (commit f6eb1bf) | package/plugin entry/bundle config/Phase 1 report/MVP scope/test harness |
+| P2.2 Domain model + persistence | ✅ DONE | 见 `docs/PERSISTENCE-CONTRACT.md` |
+| P2.3 Suggestion + RPC + UI button | ⏳ pending | 待授权 |
+| P2.4 GitHub provider + snapshot | ⏳ pending | 待授权 |
+| P2.5 Scheduler + semantic diff | ⏳ pending | 待授权 |
+| P2.6 Notification UI | ⏳ pending | 待授权 |
+| P2.7 Full MVP integration | ⏳ pending | 待授权 |
+
 ---
 
 ## 1. 阶段目标（完整最小闭环）

@@ -1,27 +1,28 @@
 import { Context } from '@deepseek-ai/cordis'
 
+export * from './model/index.js'
+export * from './storage/index.js'
+export * from './errors.js'
+export * from './clock.js'
+
 /**
  * dsh-stagewatch — host plugin entry.
  *
- * P2.1 skeleton: this entry exists so the Cordis Loader mounts the plugin and
- * the `dsh.client` browser half is served into `window.__DSH_BOOT__`. No
- * business logic yet.
+ * P2.2: the package API surface (models + storage-domain persistence) is
+ * exported above; the plugin body still does no wiring. P2.3 adds the
+ * StageWatchService (opens the domain through `ctx.storageDomain`, provides
+ * `ctx.stagewatch`) and the Typert remotes.
  *
- * Planned contributions (per docs/PHASE1-ARCHITECTURE-REPORT.md, verdict
- * READY_FOR_MVP):
- *   P2.2  StageWatchService + WatchTaskRepository + NotificationRepository
- *        (storage-domain sidecar; Constraint A — no custom session events)
- *   P2.3  stagewatch_suggest tool (dsh-schedule registration pattern) +
- *        Typert remotes (create/list/get/enable/disable/delete/notifications)
+ * Planned contributions (per docs/PHASE1-ARCHITECTURE-REPORT.md):
+ *   P2.3  StageWatchService + stagewatch_suggest tool + Typert remotes
  *   P2.4  GitHubWatchProvider (READ-ONLY REST; token via ctx.credentials)
  *   P2.5  WatchScheduler (ctx.interval + persistent tasks + startup re-arm)
  *        + MeaningfulChangeDetector (deterministic snapshot diff)
- *   P2.6  persistent notifications (badge/list/acknowledge via UI polling;
- *        Constraint B — no custom host→client events)
+ *   P2.6  persistent notifications (badge/list/acknowledge via UI polling)
  */
 export const name = 'dsh-stagewatch'
 
 export function apply(ctx: Context): void {
   void ctx
-  // P2.2+: open the `stagewatch` storage domain and provide `ctx.stagewatch`.
+  // P2.3+: open the `stagewatch` storage domain and provide `ctx.stagewatch`.
 }
